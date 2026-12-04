@@ -30,7 +30,15 @@ beforeEach(() => {
   serverAuth.sessionLookups = [];
   serverAuth.token = "cookie-token";
   vi.stubGlobal("fetch", async (url: string) => {
-    backendCalls.push(String(url));
+    const href = String(url);
+    backendCalls.push(href);
+    // Sign-in may also call GET /identity/me to pick a post-login destination (XF-03).
+    if (href.includes("/identity/me")) {
+      return new Response(
+        JSON.stringify({ roles: [], manufacturerAccountExists: false }),
+        { status: 200 },
+      );
+    }
     return new Response(JSON.stringify({ registered: backend === "registered" }), { status: 200 });
   });
 });
@@ -92,7 +100,11 @@ describe("auth pages with a leftover Clerk cookie", () => {
     vi.resetModules();
     expect((await renderPage("sign-up")).redirected).toBe("/manufacturer/dashboard");
     vi.resetModules();
-    expect((await renderPage("sign-in", "https://evil.example/x")).redirected).toBe("/");
+    // Unsafe external URL → safeRedirectPath falls back to "/"; XF-03 then routes by
+    // saved roles (none here → onboarding). Never follow the evil host.
+    const unsafe = await renderPage("sign-in", "https://evil.example/x");
+    expect(unsafe.redirected).toBe("/onboarding/roles");
+    expect(unsafe.redirected).not.toContain("evil.example");
   });
 
   it("under /xfactory the destination is the router path (Next adds the base)", async () => {
