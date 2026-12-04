@@ -5,6 +5,7 @@ import { useSignIn, useSignUp } from "@clerk/nextjs/legacy";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { activateRegisteredSession, endSession, tokenForCreatedSession, type ClerkLike } from "@/lib/auth/clerkSession";
+import { resolvePostLoginDestination } from "@/lib/auth/postLoginDestination";
 import {
   authPageHref,
   checkRegistration,
@@ -83,7 +84,7 @@ export default function SsoCallbackPage() {
       const check = await checkWithRetry(sessionId, token);
       if (check.state === "registered") {
         if (!activated) await setActive!({ session: sessionId });
-        go(returnPath);
+        go(await resolvePostLoginDestination(token, returnPath));
         return;
       }
       await endSession(clerk, sessionId);

@@ -105,6 +105,12 @@ function createdSession(id: string) {
 
 function registration(answer: "registered" | "unregistered") {
   h.backend["GET /identity/registration"] = () => ({ status: 200, json: { registered: answer === "registered" } });
+  if (answer === "registered") {
+    h.backend["GET /identity/me"] ??= () => ({
+      status: 200,
+      json: { roles: [], manufacturerAccountExists: false },
+    });
+  }
 }
 
 function flowsOk() {
@@ -406,7 +412,7 @@ describe("Sign-in test cases", () => {
     registration("registered");
     await googleReturns();
     expect(h.setActive).toHaveBeenCalledWith({ session: "sess_g" });
-    expect(h.replaced).toEqual(["/app"]);
+    expect(h.replaced).toEqual(["/onboarding/roles"]);
   });
 
   it("SI-03 new device (Device Trust) → code sent, then signed in", async () => {
@@ -421,7 +427,7 @@ describe("Sign-in test cases", () => {
     fireEvent.change(byLabel("Verification code"), { target: { value: "123456" } });
     await click("Verify and sign in");
     expect(h.setActive).toHaveBeenCalledWith({ session: "sess_d" });
-    expect(h.pushed).toEqual(["/app"]);
+    expect(h.pushed).toEqual(["/onboarding/roles"]);
   });
 
   it("SI-04 sign in while the server is asleep → 'starting up' message, then signed in", async () => {
@@ -434,12 +440,16 @@ describe("Sign-in test cases", () => {
       calls += 1;
       return calls === 1 ? "network" : { status: 200, json: { registered: true } };
     };
+    h.backend["GET /identity/me"] = () => ({
+      status: 200,
+      json: { roles: [], manufacturerAccountExists: false },
+    });
     render(<CustomSignInForm redirectTo="/app" />);
     fireEvent.change(byLabel("Email"), { target: { value: "a@example.com" } });
     fireEvent.change(byLabel("Password"), { target: { value: "correct-horse" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByText(STARTING_UP_MESSAGE)).toBeInTheDocument();
-    await waitFor(() => expect(h.pushed).toEqual(["/app"]), { timeout: 3000 });
+    await waitFor(() => expect(h.pushed).toEqual(["/onboarding/roles"]), { timeout: 3000 });
     expect(screen.queryByText("We couldn't confirm your account right now. Please try again.")).toBeNull();
   });
 
@@ -460,7 +470,7 @@ describe("Sign-in test cases", () => {
     fireEvent.change(byLabel("Confirm password"), { target: { value: "new-password-1" } });
     await click("Change password");
     expect(h.signIn.resetPassword).toHaveBeenCalledWith(expect.objectContaining({ password: "new-password-1" }));
-    expect(h.pushed).toEqual(["/app"]);
+    expect(h.pushed).toEqual(["/onboarding/roles"]);
   });
 
   it("SI-07 shared computer: a second person signing in never lands in the first person's account", async () => {

@@ -13,6 +13,7 @@ import {
   tokenForCreatedSession,
   type ClerkLike,
 } from "@/lib/auth/clerkSession";
+import { resolvePostLoginDestination } from "@/lib/auth/postLoginDestination";
 import {
   authPageHref,
   checkRegistration,
@@ -165,7 +166,9 @@ export function CustomSignInForm({
     const check = await checkRegistration(token);
     if (check.state === "registered") {
       if (!activated) await setActive({ session: sessionId });
-      router.push(redirectTo);
+      // Generic return URLs (home / onboarding) resolve from saved roles; deep-links are kept.
+      const destination = await resolvePostLoginDestination(token, redirectTo);
+      router.push(destination);
       router.refresh();
       return;
     }
@@ -203,9 +206,11 @@ export function CustomSignInForm({
       await signOutOtherAccount(clerk);
       return;
     }
-    const check = await checkRegistration(current ? await current.getToken().catch(() => null) : null);
+    const token = current ? await current.getToken().catch(() => null) : null;
+    const check = await checkRegistration(token);
     if (check.state === "registered") {
-      router.push(redirectTo);
+      const destination = await resolvePostLoginDestination(token, redirectTo);
+      router.push(destination);
       router.refresh();
       return;
     }

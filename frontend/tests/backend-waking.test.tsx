@@ -111,6 +111,9 @@ describe("Sign-in page", () => {
     h.setActive = vi.fn(async () => undefined);
     let calls = 0;
     vi.stubGlobal("fetch", async (url: string) => {
+      if (String(url).endsWith("/identity/me")) {
+        return ok({ roles: [], manufacturerAccountExists: false });
+      }
       if (!String(url).endsWith("/identity/registration")) throw new Error(`unexpected request ${url}`);
       calls += 1;
       return calls === 1 ? asleep() : ok({ registered: true });
@@ -120,7 +123,7 @@ describe("Sign-in page", () => {
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct-horse" } });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign in" })); });
     expect(await screen.findByText(STARTING_UP_MESSAGE)).toBeInTheDocument();
-    await waitFor(() => expect(h.pushed).toEqual(["/app"]));
+    await waitFor(() => expect(h.pushed).toEqual(["/onboarding/roles"]));
     expect(screen.queryByText(STARTING_UP_MESSAGE)).toBeNull();      // cleared once the server answered
   });
 

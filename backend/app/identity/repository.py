@@ -3,6 +3,8 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.identity.schemas import sort_roles
+
 
 # Frontend persona ids (src/types/personas.ts) -> marketplace_role_selections.role_selected
 PERSONA_TO_DB_ROLE = {
@@ -124,7 +126,7 @@ async def get_roles(session: AsyncSession, user_id: UUID) -> list[str]:
         {"user_id": user_id},
     )
     roles = [DB_ROLE_TO_PERSONA.get(role, role) for role in result.scalars()]
-    return list(dict.fromkeys(roles))
+    return sort_roles(list(dict.fromkeys(roles)))
 
 
 async def replace_roles(session: AsyncSession, user_id: UUID, roles: list[str]) -> None:
@@ -136,7 +138,8 @@ async def replace_roles(session: AsyncSession, user_id: UUID, roles: list[str]) 
         """),
         {"user_id": user_id},
     )
-    for role in roles:
+    # Insert in catalog order so selected_at also reflects a stable sequence.
+    for role in sort_roles(roles):
         await session.execute(
             text("""
                 INSERT INTO marketplace_role_selections (user_id, role_selected, status)

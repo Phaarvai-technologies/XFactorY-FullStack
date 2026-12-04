@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { CustomSignInForm } from "@/components/auth/CustomSignInForm";
+import { resolvePostLoginDestination } from "@/lib/auth/postLoginDestination";
 import { checkRegistration } from "@/lib/auth/registration";
 import { sessionIsLive } from "@/lib/auth/liveSession";
 import { requestOrigin, safeRedirectPath } from "@/lib/auth/safeRedirect";
@@ -27,10 +28,13 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
   // and forth between Sign-in and Sign-up.
   let staleSession = false;
   if (session.userId && (await sessionIsLive(session.sessionId)) === true) {
-    const check = await checkRegistration(await session.getToken().catch(() => null), {
+    const token = await session.getToken().catch(() => null);
+    const check = await checkRegistration(token, {
       signal: AbortSignal.timeout(5000),
     });
-    if (check.state === "registered") redirect(redirectTo);
+    if (check.state === "registered") {
+      redirect(await resolvePostLoginDestination(token, redirectTo));
+    }
     staleSession = check.state === "unregistered" || check.state === "blocked";
   }
 

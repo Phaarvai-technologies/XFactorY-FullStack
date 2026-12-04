@@ -11,6 +11,12 @@ from app.schemas.manufacturer import AccountPayload
 
 def test_role_update_deduplicates_and_validates():
     assert RoleUpdate(roles=["manufacturer", "manufacturer", "vendor"]).normalized() == ["manufacturer", "vendor"]
+    # Payload order must not change the fixed catalog order.
+    assert RoleUpdate(roles=["vendor", "visionary", "manufacturer"]).normalized() == [
+        "manufacturer",
+        "visionary",
+        "vendor",
+    ]
 
 
 def test_role_update_rejects_unknown_role():

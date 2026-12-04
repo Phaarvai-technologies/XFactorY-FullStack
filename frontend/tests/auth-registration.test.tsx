@@ -104,6 +104,20 @@ function registration(answer: "registered" | "unregistered" | "down" | "500") {
   h.backend["GET /identity/registration"] = () =>
     answer === "down" ? "network" : answer === "500" ? { status: 500, json: { detail: "db" } }
       : { status: 200, json: { registered: answer === "registered" } };
+  // Registered sign-in may also load saved roles for post-login routing.
+  if (answer === "registered") {
+    h.backend["GET /identity/me"] ??= () => ({
+      status: 200,
+      json: { roles: [], manufacturerAccountExists: false },
+    });
+  }
+}
+
+function savedIdentity(roles: string[], manufacturerAccountExists = false) {
+  h.backend["GET /identity/me"] = () => ({
+    status: 200,
+    json: { roles, manufacturerAccountExists },
+  });
 }
 
 async function fillSignIn(email = "a@example.com", password = "correct-horse") {
@@ -164,6 +178,27 @@ describe("Sign-in", () => {
     expect(h.signOut).not.toHaveBeenCalled();
   });
 
+  it("XF-03: onboarded manufacturer+visionary signs in → dashboard, not roles", async () => {
+    createdSession("sess_xf03");
+    h.signIn.create = vi.fn(async () => ({ status: "complete", createdSessionId: "sess_xf03" }));
+    registration("registered");
+    savedIdentity(["visionary", "manufacturer"], true);
+    render(<CustomSignInForm redirectTo="/onboarding/roles" />);
+    await fillSignIn();
+    expect(h.setActive).toHaveBeenCalledWith({ session: "sess_xf03" });
+    expect(h.pushed).toEqual(["/manufacturer/dashboard"]);
+    expect(h.requests.some((r) => r.url.endsWith("/identity/me"))).toBe(true);
+  });
+
+  it("XF-03: registered user with no roles still starts onboarding", async () => {
+    createdSession("sess_new_roles");
+    h.signIn.create = vi.fn(async () => ({ status: "complete", createdSessionId: "sess_new_roles" }));
+    registration("registered");
+    render(<CustomSignInForm redirectTo="/" />);
+    await fillSignIn();
+    expect(h.pushed).toEqual(["/onboarding/roles"]);
+  });
+
   it("incorrect password keeps the existing field error", async () => {
     h.signIn.create = vi.fn(async () => {
       throw clerkError("form_password_incorrect", "Password is incorrect. Try again, or use another method.", "password");
@@ -203,7 +238,7 @@ describe("Sign-in", () => {
       fireEvent.click(screen.getByRole("button", { name: "Verify and sign in" }));
     });
     expect(h.setActive).toHaveBeenCalledWith({ session: "sess_4" });
-    expect(h.pushed).toEqual(["/app"]);
+    expect(h.pushed).toEqual(["/onboarding/roles"]);
   });
 
   it("password reset still completes, then the same registration rule applies", async () => {
@@ -221,7 +256,7 @@ describe("Sign-in", () => {
     fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "new-password-1" } });
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Change password" })));
     expect(h.signIn.resetPassword).toHaveBeenCalled();
-    expect(h.pushed).toEqual(["/app"]);
+    expect(h.pushed).toEqual(["/onboarding/roles"]);
   });
 
   it("Google: sign-in intent stored, Clerk returns to the callback (not straight into the app)", async () => {
@@ -265,7 +300,7 @@ describe("Shared computer: someone else is still signed in", () => {
     registration("registered");
     render(<CustomSignInForm redirectTo="/app" />);
     await fillSignIn("A@Example.com");
-    await waitFor(() => expect(h.pushed).toEqual(["/app"]));
+    await waitFor(() => expect(h.pushed).toEqual(["/onboarding/roles"]));
     expect(h.signOut).not.toHaveBeenCalled();
   });
 
@@ -457,6 +492,16 @@ describe("Google callback", () => {
     registration("registered");
     await runCallback();
     expect(h.setActive).toHaveBeenCalledWith({ session: "sess_g" });
+    expect(h.replaced).toEqual(["/manufacturer/dashboard"]);
+  });
+
+  it("XF-03: Google sign-in with onboarding return URL → saved manufacturer dashboard", async () => {
+    intent({ purpose: "sign-in", returnPath: "/onboarding/roles" });
+    createdSession("sess_xf03_g");
+    h.signIn = { firstFactorVerification: { status: "verified" }, status: "complete", createdSessionId: "sess_xf03_g" };
+    registration("registered");
+    savedIdentity(["manufacturer", "visionary"], true);
+    await runCallback();
     expect(h.replaced).toEqual(["/manufacturer/dashboard"]);
   });
 
@@ -1016,7 +1061,9 @@ describe("Google callback: the intent survives the redirect", () => {
     h.signIn = { firstFactorVerification: { status: "verified" }, status: "complete", createdSessionId: "sess_evil" };
     registration("registered");
     await runCallback();
-    expect(h.replaced).toEqual(["/"]);
+    // Unsafe external URL falls back to "/" then resolves via saved roles (none → onboarding).
+    expect(h.replaced).toEqual(["/onboarding/roles"]);
+    expect(h.replaced[0]).not.toContain("evil.example");
   });
 });
 

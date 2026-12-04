@@ -1,7 +1,8 @@
 from pydantic import BaseModel, Field
 
 
-ALLOWED_ROLES = {
+# Fixed catalog order — matches frontend PERSONAS (src/types/personas.ts).
+ROLE_ORDER = (
     "manufacturer",
     "visionary",
     "vendor",
@@ -10,7 +11,15 @@ ALLOWED_ROLES = {
     "legal_writer",
     "investor",
     "market_lead",
-}
+)
+ALLOWED_ROLES = set(ROLE_ORDER)
+_ROLE_RANK = {role: index for index, role in enumerate(ROLE_ORDER)}
+
+
+def sort_roles(roles: list[str]) -> list[str]:
+    """Dedupe and sort into the fixed persona catalog order."""
+    unique = list(dict.fromkeys(roles))
+    return sorted(unique, key=lambda role: _ROLE_RANK.get(role, len(_ROLE_RANK)))
 
 
 class RoleUpdate(BaseModel):
@@ -21,4 +30,4 @@ class RoleUpdate(BaseModel):
         invalid = set(values) - ALLOWED_ROLES
         if invalid:
             raise ValueError(f"Unsupported roles: {', '.join(sorted(invalid))}")
-        return values
+        return sort_roles(values)

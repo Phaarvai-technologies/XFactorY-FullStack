@@ -24,7 +24,16 @@ beforeEach(() => {
   serverAuth.sessionStatus = "active";
   serverAuth.sessionLookups = [];
   serverAuth.token = "cookie-token";
-  vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ registered: true }), { status: 200 }));
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes("/identity/me")) {
+      return new Response(
+        JSON.stringify({ roles: ["manufacturer", "visionary"], manufacturerAccountExists: true }),
+        { status: 200 },
+      );
+    }
+    return new Response(JSON.stringify({ registered: true }), { status: 200 });
+  });
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -36,6 +45,14 @@ describe("Sign-in test cases (server page)", () => {
     const { default: SignInPage } = await import("@/app/sign-in/[[...sign-in]]/page");
     await expect(
       SignInPage({ searchParams: Promise.resolve({ redirect_url: "/manufacturer/dashboard" }) }),
+    ).rejects.toThrow("NEXT_REDIRECT");
+    expect(redirects).toEqual(["/manufacturer/dashboard"]);
+  });
+
+  it("XF-03 already signed in with onboarding return URL → manufacturer dashboard", async () => {
+    const { default: SignInPage } = await import("@/app/sign-in/[[...sign-in]]/page");
+    await expect(
+      SignInPage({ searchParams: Promise.resolve({ redirect_url: "/onboarding/roles" }) }),
     ).rejects.toThrow("NEXT_REDIRECT");
     expect(redirects).toEqual(["/manufacturer/dashboard"]);
   });

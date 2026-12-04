@@ -2,7 +2,7 @@
 
 import { useAuth } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PersonaIcons } from "@/components/home/PersonaIcons";
 import { Button } from "@/components/ui/Button";
 import { api, ApiError } from "@/lib/api";
@@ -13,6 +13,7 @@ import {
 } from "@/lib/auth/manufacturerAccess";
 import {
   readSelectedRoles,
+  sortRolesInPersonaOrder,
   toggleRole,
   writeSelectedRoles,
 } from "@/lib/auth/roles";
@@ -32,6 +33,8 @@ export function RoleSelection() {
   const [hydrated, setHydrated] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  // Clicks before GET /identity/me finishes must stick; a late response must not wipe them.
+  const editedRef = useRef(false);
 
   // Selected roles are stored in the database, so they are still there after
   // signing out or closing the browser. localStorage is only a fallback.
@@ -45,10 +48,13 @@ export function RoleSelection() {
         if (!token) throw new Error("Please sign in to save your roles.");
         const identity = await api<IdentitySummary>("/identity/me", token);
         if (cancelled) return;
-        setSelected(identity.roles);
-        writeSelectedRoles(identity.roles);
+        if (editedRef.current) return;
+        const roles = sortRolesInPersonaOrder(identity.roles);
+        setSelected(roles);
+        writeSelectedRoles(roles);
       } catch (caught) {
         if (cancelled) return;
+        if (editedRef.current) return;
         setSelected(readSelectedRoles());
         setError(errorText(caught, "Couldn’t load your saved roles."));
       } finally {
@@ -63,6 +69,7 @@ export function RoleSelection() {
   }, [getToken, isLoaded, isSignedIn]);
 
   function handleSelect(roleId: PersonaId) {
+    editedRef.current = true;
     setSelected((current) => toggleRole(current, roleId));
   }
 
@@ -72,9 +79,10 @@ export function RoleSelection() {
     try {
       const token = await getToken();
       if (!token) throw new Error("Your session has expired. Please sign in again.");
+      const roles = sortRolesInPersonaOrder(selected);
       const identity = await api<IdentitySummary>("/identity/me/roles", token, {
         method: "PUT",
-        body: JSON.stringify({ roles: selected }),
+        body: JSON.stringify({ roles }),
       });
       writeSelectedRoles(identity.roles);
       if (identity.roles.includes(MANUFACTURER_ROLE)) {
@@ -103,7 +111,7 @@ export function RoleSelection() {
           </p>
         </div>
 
-        <div className="persona-grid">
+        <div className="persona-grid" aria-busy={!hydrated}>
           {PERSONAS.map((persona) => {
             const isSelected = selected.includes(persona.id);
             return (
@@ -113,7 +121,11 @@ export function RoleSelection() {
                 className={`p-card${isSelected ? " selected" : ""}`}
                 aria-pressed={isSelected}
                 aria-label={`${persona.name} — ${persona.description}`}
-                onClick={() => handleSelect(persona.id)}
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  handleSelect(persona.id);
+                }}
               >
                 <div className="p-illustration-wrap">
                   <svg className="p-illustration" aria-hidden="true">
