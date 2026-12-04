@@ -65,7 +65,7 @@ async function submit() {
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Create Manufacturer account" })); });
 }
 
-/** The form waits briefly ("Creating account…") before handing the details over. */
+/** Wait until AccountScreen has handed the validated details to onAccountCreated. */
 async function submitted(list: AccountSubmission[], count = 1) {
   await waitFor(() => expect(list).toHaveLength(count), { timeout: 2000 });
 }
@@ -241,9 +241,11 @@ describe("company search and selection", () => {
     await type("nova");
     await pick("Pune, Maharashtra, India");
     fillPersonal();
+    const agree = screen.getByRole("checkbox") as HTMLInputElement;
+    if (!agree.checked) fireEvent.click(agree);
+    expect(screen.getByRole("button", { name: "Create Manufacturer account" })).toBeDisabled();
     await submit();
     expect(sent).toHaveLength(0);
-    expect(screen.getByText("Loading the selected company's details…")).toBeInTheDocument();
   });
 });
 

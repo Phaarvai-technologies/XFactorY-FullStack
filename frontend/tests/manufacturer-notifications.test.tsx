@@ -93,6 +93,18 @@ describe("Manufacturer notification bell", () => {
     assert(!screen.queryByRole("dialog", { name: "Notifications" }), "Escape did not close");
   });
 
+  it("A new popup tells the parent so approval/access can be refreshed without a page reload", async () => {
+    reset(withNews);
+    let news = 0;
+    render(<NotificationBell onNews={() => { news++; }} />);
+    await flush();
+    assert(news === 1, `onNews should fire once when the popup arrives, got ${news}`);
+    // Same popup must not spam bootstrap refreshes on re-render.
+    fireEvent.click(bell());
+    await flush();
+    assert(news === 1, `onNews fired again without a new popup (${news})`);
+  });
+
   it("A bad answer from the server leaves the bell quiet", async () => {
     reset({ detail: "Internal Server Error" });
     render(<NotificationBell />);

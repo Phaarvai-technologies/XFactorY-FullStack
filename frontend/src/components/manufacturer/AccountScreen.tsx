@@ -44,6 +44,11 @@ type AccountScreenProps = {
   initial?: Partial<AccountSubmission>;
   /** Corrections requested by XfactorY: only these fields may be edited (the others stay as sent). */
   correctionFields?: string[];
+  /**
+   * False while Clerk / manufacturer bootstrap is still settling. Keeps Create disabled so the
+   * first POST is not fired before the session token is usable.
+   */
+  sessionReady?: boolean;
 };
 
 /** Labels of the fields XfactorY may ask to correct (keys as sent by the backend). */
@@ -135,6 +140,7 @@ export function AccountScreen({
   onLoadCompany,
   initial,
   correctionFields,
+  sessionReady = true,
 }: AccountScreenProps) {
   /** Corrections requested: fields XfactorY did not list are read-only. */
   const fixOnly = correctionFields && correctionFields.length > 0 ? new Set(correctionFields) : null;
@@ -149,6 +155,8 @@ export function AccountScreen({
   const [companySearchLoading, setCompanySearchLoading] = useState(false);
   
   const companySearchRef = useRef<HTMLDivElement>(null);
+  /** Synchronous guard: React state alone can miss a double-click before re-render. */
+  const submittingRef = useRef(false);
   const [companyType, setCompanyType] = useState(
     initial?.companyType ?? "");
   const [country, setCountry] = useState(initial?.country ?? "");
@@ -290,32 +298,37 @@ return () => {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submittingRef.current || submitting) return;
+    if (!sessionReady) {
+      setShowFormError(true);
+      return;
+    }
     const nextErrors: FieldErrors = {};
     if (!firstName.trim()) nextErrors.firstName = "First name is required.";
     if (!lastName.trim()) nextErrors.lastName = "Last name is required.";
     // Email validation
-if (!email.trim()) {
-  nextErrors.email = "Email address is required.";
-} else if (!isValidEmail(email.trim())) {
-  nextErrors.email = "Please enter a valid email address.";
-}
+    if (!email.trim()) {
+      nextErrors.email = "Email address is required.";
+    } else if (!isValidEmail(email.trim())) {
+      nextErrors.email = "Please enter a valid email address.";
+    }
 
-// Indian mobile number validation
-const indianMobileRegex = /^[6-9]\d{9}$/;
+    // Indian mobile number validation
+    const indianMobileRegex = /^[6-9]\d{9}$/;
 
-if (locked.phone) {
-  // the selected company's saved phone: read-only, sent unchanged
-} else if (!phone.trim()) {
-  nextErrors.phone = "Mobile number is required.";
-} else if (!indianMobileRegex.test(phone.trim())) {
-  nextErrors.phone =
-    "Enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.";
-}
+    if (locked.phone) {
+      // the selected company's saved phone: read-only, sent unchanged
+    } else if (!phone.trim()) {
+      nextErrors.phone = "Mobile number is required.";
+    } else if (!indianMobileRegex.test(phone.trim())) {
+      nextErrors.phone =
+        "Enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.";
+    }
     if (!companyName.trim()) nextErrors.companyName = "Enter your company name.";
     else if (companyDetailsStatus === "loading") nextErrors.companyName = "Loading the selected company's details…";
     if (!companyType) nextErrors.companyType = "Select a company category.";
     if (!country) nextErrors.country = "Select your country.";
-    
+
     if (!agree) nextErrors.agree = "You must agree to continue.";
 
     setErrors(nextErrors);
@@ -324,23 +337,26 @@ if (locked.phone) {
       return;
     }
     setShowFormError(false);
+    submittingRef.current = true;
     setSubmitting(true);
 
-    // Matches the demo's short "Creating account…" pause before entering the dashboard.
-    window.setTimeout(() => {
-      Promise.resolve(onAccountCreated({
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
-        email: email.trim(),
-        dob: dob || null,
-        companyName: companyName.trim(),
-        companyType,
-        country,
-        phone: locked.phone ? savedPhone.current : `+91${phone.trim()}`,
-        capacity: capacity.trim(),
-        companyId: selectedCompany?.id ?? null,
-      })).catch(() => setSubmitting(false));
-    }, 700);
+    // Submit immediately (no artificial delay). Form values stay in state if this rejects.
+    // On success the button stays disabled until navigation unmounts the form.
+    Promise.resolve(onAccountCreated({
+      firstName: firstName.trim(),
+      lastName: lastName.trim(),
+      email: email.trim(),
+      dob: dob || null,
+      companyName: companyName.trim(),
+      companyType,
+      country,
+      phone: locked.phone ? savedPhone.current : `+91${phone.trim()}`,
+      capacity: capacity.trim(),
+      companyId: selectedCompany?.id ?? null,
+    })).catch(() => {
+      submittingRef.current = false;
+      setSubmitting(false);
+    });
   }
 
   return (
@@ -807,11 +823,17 @@ if (locked.phone) {
             <button
               type="submit"
               className="btn-primary account-submit"
-              disabled={submitting}
+              disabled={submitting || !sessionReady || companyDetailsStatus === "loading"}
             >
-              {submitting ? "Creating account…" : "Create Manufacturer account"}
+              {submitting
+                ? "Creating account…"
+                : !sessionReady
+                  ? "Preparing your session…"
+                  : "Create Manufacturer account"}
             </button>
-            {showFormError ? (
+            {!sessionReady ? (
+              <p className="account-form-error">Finish signing in before creating your account.</p>
+            ) : showFormError ? (
               <p className="account-form-error">Please fix the highlighted fields above.</p>
             ) : null}
           </form>

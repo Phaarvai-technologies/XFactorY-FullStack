@@ -83,7 +83,7 @@ describe("details form", () => {
   async function submit() {
     fireEvent.click(field("acc-agree"));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Create Manufacturer account" })); });
-    await act(async () => { await new Promise((r) => setTimeout(r, 800)); });
+    await act(async () => { await Promise.resolve(); });
   }
 
   it("date of birth is optional", async () => {

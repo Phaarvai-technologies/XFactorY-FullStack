@@ -14,12 +14,32 @@ function when(iso: string) {
 /**
  * Dashboard bell: messages from the XfactorY team (needs correction with the admin's note, profile
  * edits made by an admin, notes the admin shared). Anything new opens a popup once.
+ *
+ * `onNews` runs when a new popup arrives so the parent can re-read approval/access (admin
+ * approval notifications must unlock the dashboard without a full page refresh).
  */
-export function NotificationBell({ onOpenProfile }: { onOpenProfile?: () => void }) {
+export function NotificationBell({
+  onOpenProfile,
+  onNews,
+}: {
+  onOpenProfile?: () => void;
+  onNews?: () => void;
+}) {
   const n = useManufacturerNotifications();
   const [open, setOpen] = useState(false);
   const [fresh, setFresh] = useState<string[]>([]);
   const rootRef = useRef<HTMLDivElement>(null);
+  const newsSignaled = useRef(false);
+
+  useEffect(() => {
+    if (!n.popup) {
+      newsSignaled.current = false;
+      return;
+    }
+    if (newsSignaled.current || !onNews) return;
+    newsSignaled.current = true;
+    onNews();
+  }, [n.popup, onNews]);
 
   useEffect(() => {
     if (!open) return;

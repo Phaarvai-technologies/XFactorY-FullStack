@@ -50,6 +50,8 @@ type DashboardScreenProps = {
   onDeclineBooking: (id: number) => void;
   onBackToLanding: () => void;
   showToast: (message: string) => void;
+  /** Fired when the bell learns of new XFactorY messages (e.g. application approved). */
+  onNotificationNews?: () => void;
 };
 
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -99,6 +101,7 @@ export function DashboardScreen({
   onDeclineBooking,
   onBackToLanding,
   showToast,
+  onNotificationNews,
 }: DashboardScreenProps) {
   const [panel, setPanel] = useState<DashboardPanel>("home");
 
@@ -154,7 +157,10 @@ export function DashboardScreen({
           </div>
           <div className="topbar-actions">
             <span className="pct-badge">{pct}% complete</span>
-            <NotificationBell onOpenProfile={onFixCompanyDetails ?? (() => showPanel("profile"))} />
+            <NotificationBell
+              onOpenProfile={onFixCompanyDetails ?? (() => showPanel("profile"))}
+              onNews={onNotificationNews}
+            />
             <AccountMenu>
               <span className="avatar-circle">{initials}</span>
               <span>{fullName}</span>

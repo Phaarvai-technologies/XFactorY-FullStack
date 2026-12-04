@@ -148,8 +148,17 @@ type StepProgress = { completed: boolean; nextStep: number };
 const SAVE_DELAY_MS = 700;
 
 function errorMessage(error: unknown): string {
-  if (error instanceof ApiError || error instanceof Error) return error.message;
+  if (error instanceof ApiError || error instanceof Error) {
+    const message = String(error.message || "").trim();
+    // Guard against legacy "[object Object]" messages if a non-string detail slipped through.
+    if (message && !message.startsWith("[object")) return message;
+  }
   return "Something went wrong. Please try again.";
+}
+
+function isRetryableApiError(error: unknown): boolean {
+  const status = error instanceof ApiError ? error.status : 0;
+  return status === 0 || status === 401 || status >= 500;
 }
 
 function screenFromPathname(pathname: string): Screen {
@@ -280,7 +289,13 @@ export function ManufacturerApp() {
 
   const request = useCallback(
     async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
-      const token = await getToken();
+      // Right after sign-in Clerk can report isSignedIn before getToken() is ready.
+      let token: string | null = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (attempt > 0) await new Promise((resolve) => window.setTimeout(resolve, attempt === 1 ? 400 : 900));
+        token = await getToken();
+        if (token) break;
+      }
       if (!token) throw new ApiError(401, "Your session has expired. Please sign in again.");
       return api<T>(path, token, init);
     },
@@ -354,19 +369,60 @@ export function ManufacturerApp() {
     setProfileProgress(snapshot.profileProgress);
   }, []);
 
+  /**
+   * Re-read bootstrap (profile, machinery, bookings AND approval/access). Used after failed
+   * mutations and whenever admin review may have changed what this user can open.
+   */
+  const refreshBootstrap = useCallback(async () => {
+    const snapshot = await request<ServerSnapshot>("/manufacturer/bootstrap");
+    applySnapshot(snapshot);
+    setServer((current) =>
+      current
+        ? {
+            ...current,
+            accountExists: snapshot.accountExists,
+            failed: false,
+            approval: snapshot.approval ?? null,
+            details: snapshot.details ?? null,
+          }
+        : current,
+    );
+    return snapshot;
+  }, [applySnapshot, request]);
+
   /** Re-read everything after a failed mutation so the UI never shows unsaved data. */
   const resync = useCallback(async () => {
     try {
-      const snapshot = await request<ServerSnapshot>("/manufacturer/bootstrap");
-      setState((current) => ({
-        ...current,
-        machinery: toLocalMachinery(snapshot.state.machinery),
-        bookings: toLocalBookings(snapshot.state.bookings),
-      }));
+      await refreshBootstrap();
     } catch {
       // Keep the current screen; the error toast has already been shown.
     }
-  }, [request, toLocalBookings, toLocalMachinery]);
+  }, [refreshBootstrap]);
+
+  // Approval-first: notifications poll on their own, but lock state came only from the first
+  // bootstrap. While sections are still locked, re-check access on focus and every 30s so an
+  // admin approval unlocks the dashboard without a manual browser refresh.
+  useEffect(() => {
+    if (!locked || !isSignedIn || screen !== "dashboard") return;
+    let cancelled = false;
+    const pull = () => {
+      if (cancelled) return;
+      void refreshBootstrap().catch(() => undefined);
+    };
+    pull();
+    const timer = window.setInterval(pull, 30_000);
+    window.addEventListener("focus", pull);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", pull);
+    };
+  }, [isSignedIn, locked, refreshBootstrap, screen]);
+
+  /** New bell popup (e.g. "application approved"): re-read access immediately. */
+  const handleNotificationNews = useCallback(() => {
+    void refreshBootstrap().catch(() => undefined);
+  }, [refreshBootstrap]);
 
   // Auth + route guards (does not replace Clerk; only keeps screens in sync).
   useEffect(() => {
@@ -450,15 +506,28 @@ export function ManufacturerApp() {
   const pct = profileProgress?.percentage ?? 15;
 
   async function handleAccountCreated(submission: AccountSubmission) {
-    let snapshot: ServerSnapshot;
-    try {
-      snapshot = await request<ServerSnapshot>("/manufacturer/account", {
-        method: "POST",
-        body: JSON.stringify(submission),
-      });
-    } catch (error) {
-      showToast(`Couldn’t create your account — ${errorMessage(error)}`);
-      throw error; // lets AccountScreen re-enable the submit button
+    // Same brief retry as bootstrap: a freshly activated Clerk session / waking backend
+    // can fail the first POST even though a refresh a moment later succeeds.
+    const delays = [0, 700, 1500];
+    let snapshot: ServerSnapshot | undefined;
+    let lastError: unknown;
+    for (let attempt = 0; attempt < delays.length; attempt++) {
+      if (delays[attempt]) await new Promise((resolve) => window.setTimeout(resolve, delays[attempt]));
+      try {
+        snapshot = await request<ServerSnapshot>("/manufacturer/account", {
+          method: "POST",
+          body: JSON.stringify(submission),
+        });
+        lastError = undefined;
+        break;
+      } catch (error) {
+        lastError = error;
+        if (!isRetryableApiError(error) || attempt === delays.length - 1) break;
+      }
+    }
+    if (!snapshot) {
+      showToast(`Couldn’t create your account — ${errorMessage(lastError)}`);
+      throw lastError instanceof Error ? lastError : new Error(errorMessage(lastError));
     }
     applySnapshot(snapshot);
     applyAccountSubmission(submission, setState, setProfileData);
@@ -848,6 +917,7 @@ export function ManufacturerApp() {
     onAccountCreated={handleAccountCreated}
     onSearchCompanies={handleSearchCompanies}
     onLoadCompany={handleLoadCompany}
+    sessionReady={Boolean(isLoaded && isSignedIn)}
     correctionFields={access?.status === "changes_requested" ? access.application?.correctionFields : undefined}
     initial={server?.approval?.status === "changes_requested" || canReapply ? {
       ...state.account,
@@ -919,6 +989,7 @@ export function ManufacturerApp() {
               router.push("/");
             }}
             showToast={showToast}
+            onNotificationNews={handleNotificationNews}
           />
 
           {profileWizardOpen ? (
