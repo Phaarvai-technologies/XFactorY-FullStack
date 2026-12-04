@@ -222,7 +222,7 @@ export function MyProject({
             View All Requests
           </button>
           <button type="button" className="btn btn-primary" onClick={() => onContinue("projects")}>
-            View All Projects
+            My Projects
           </button>
           <button type="button" className="btn btn-primary" onClick={() => onContinue("results")}>
             Explore Manufacturers

@@ -34,6 +34,14 @@ REQUEST_STATUS = {
     "declined": "Declined", "cancelled": "Cancelled",
 }
 
+# Project lifecycle shown on My Projects (separate from project_stage maturity).
+PROJECT_STATUS_DRAFT = "Draft"
+PROJECT_STATUS_REQUEST_SENT = "Request sent"
+PROJECT_STATUS_IN_DISCUSSION = "In discussion"
+PROJECT_STATUS_CLOSED = "Closed"
+ACCEPTED_REQUEST_STATUSES = frozenset({"accepted", "confirmation_pending", "confirmed", "booked"})
+OPEN_REQUEST_STATUSES = frozenset({"new", "returned"})
+
 
 def _clean(value) -> str:
     return str(value or "").strip()
@@ -172,6 +180,23 @@ class VisionaryService:
         return {"project": project["project_name"] or "", "idea": project["idea_description"] or "",
                 "product": project["product"] or "", "industry": project["industry"] or ""}
 
+    @staticmethod
+    def _project_lifecycle_status(project: dict) -> str:
+        """Map opportunity + request state to the four My Projects statuses.
+
+        Stage (Idea / Design / Prototype / Ready) stays on project_stage and is
+        never mixed into this field.
+        """
+        opportunity_status = (project.get("opportunity_status") or "").lower()
+        if opportunity_status in {"closed", "cancelled"}:
+            return PROJECT_STATUS_CLOSED
+        if project.get("has_accepted_request"):
+            return PROJECT_STATUS_IN_DISCUSSION
+        latest = (project.get("latest_request_status") or "").lower()
+        if opportunity_status == "matched" or latest in OPEN_REQUEST_STATUSES | ACCEPTED_REQUEST_STATUSES:
+            return PROJECT_STATUS_REQUEST_SENT
+        return PROJECT_STATUS_DRAFT
+
     def _project_card(self, project: dict) -> dict:
         created = project.get("created_at")
         return {
@@ -181,6 +206,7 @@ class VisionaryService:
             "product": project["product"] or "",
             "industry": project["industry"] or "",
             "stage": project.get("project_stage") or "",
+            "status": self._project_lifecycle_status(project),
             "requirements": self._requirements_view(project),
             "created_at": created.isoformat() if hasattr(created, "isoformat") else (created or ""),
         }
@@ -315,8 +341,14 @@ class VisionaryService:
         """Everything the flow needs to resume where the Visionary left off."""
         async def load():
             profile = await self.repo.profile(actor.user_id)
-            projects = await self.repo.projects(actor.user_id)
-            project = projects[0] if projects else None
+            # Dashboard lists every project (including Closed); the wizard still
+            # resumes the newest open project only.
+            projects = await self.repo.projects(actor.user_id, include_closed=True)
+            open_projects = [
+                item for item in projects
+                if (item.get("opportunity_status") or "").lower() not in {"closed", "cancelled"}
+            ]
+            project = open_projects[0] if open_projects else None
             requests = await self.repo.requests(actor.user_id)
             return {
                 "profile": self._profile_view(profile),

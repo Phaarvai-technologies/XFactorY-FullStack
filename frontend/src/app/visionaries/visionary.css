@@ -629,7 +629,11 @@
 .xy-visionary #v-pj .pcard .grow small{display:block;margin-top:2px;color:var(--muted);font-weight:600;font-size:.85rem}
 .xy-visionary #v-pj .pcard .chev{flex:none;color:var(--blue);font-weight:700;transition:transform .15s}
 .xy-visionary #v-pj .pcard.open .chev{transform:rotate(180deg)}
-.xy-visionary #v-pj .pcard .badge{margin-top:0}
+.xy-visionary #v-pj .pcard .badge{margin-top:0;flex:none;white-space:nowrap}
+.xy-visionary #v-pj .pcard .badge.draft{background:#eef2f7;color:#44546a}
+.xy-visionary #v-pj .pcard .badge.sent{background:#e8f0fe;color:#1d5fe0}
+.xy-visionary #v-pj .pcard .badge.discussion{background:#e6f6ef;color:#0d7a4f}
+.xy-visionary #v-pj .pcard .badge.closed{background:#f3f0f0;color:#6b5b5b}
 .xy-visionary #v-pj .pcard .body{padding:0 22px 20px}
 .xy-visionary #v-pj .pcard .idea{margin:0 0 14px}
 .xy-visionary #v-pj .edit-form{display:grid;gap:12px}
@@ -640,6 +644,11 @@
 .xy-visionary #v-pj .edit-actions .hint{margin:0;color:var(--muted);font-size:.85rem}
 .xy-visionary #v-pj .pcard .body>.btn{margin-top:14px}
 .xy-visionary #v-pj .empty{background:#fff;border:1px dashed var(--line);border-radius:20px;padding:28px;color:var(--muted)}
+.xy-visionary #v-pj .empty h3{color:var(--ink);font-size:1.1rem;margin:0 0 6px}
+.xy-visionary #v-pj .empty p{margin:0 0 16px}
+.xy-visionary #v-pj .empty .btn{display:inline-block;width:auto}
+.xy-visionary #v-pj .top .lead{margin-bottom:0;max-width:42rem}
+.xy-visionary #v-pj .top>.btn{flex:none;align-self:flex-start}
 .xy-visionary #v-pj .actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px}
 .xy-visionary #v-pj .actions .btn{flex:1 1 140px;text-align:center}
 .xy-visionary #v-pj .btn{font:inherit;font-weight:600;font-size:.95rem;border-radius:12px;padding:12px 22px;border:1.5px solid transparent;display:inline-block;cursor:pointer;transition:background .15s}

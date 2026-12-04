@@ -5,6 +5,9 @@ import type {
   VisionaryRequirements,
 } from "@/lib/visionary/storage";
 
+/** Lifecycle status on My Projects (separate from product-maturity `stage`). */
+export type VisionaryProjectStatus = "Draft" | "Request sent" | "In discussion" | "Closed";
+
 /** One saved project, newest first in VisionaryData.projects. */
 export type VisionaryProject = {
   id: string;
@@ -12,7 +15,10 @@ export type VisionaryProject = {
   idea: string;
   product: string;
   industry: string;
+  /** Product maturity: Idea / Design / Prototype / Ready for Manufacturing. */
   stage: string;
+  /** Independent lifecycle: Draft | Request sent | In discussion | Closed. */
+  status: VisionaryProjectStatus | string;
   requirements: VisionaryRequirements | null;
   created_at: string;
 };

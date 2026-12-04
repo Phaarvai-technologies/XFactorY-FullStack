@@ -440,18 +440,18 @@ describe("Visionary stage and AI guide flow", () => {
     expect(screen.getByText("Step 2 of 4")).toBeInTheDocument();
   });
 
-  it("View Project and View Request open expandable cards", async () => {
-    setVisionaryData({
+  it("My Projects dashboard lists stage separately from status and opens expandable cards", async () => {
+    const board = {
       profile: null,
       idea: { project: "Customized Bottle", idea: "A bottle", product: "Bottle", industry: "Food & Beverage" },
       stage: "Prototype Stage",
       requirements: {
         manufacturing_location: "Chennai",
-        quantity: { value: 1000, unit: "units" },
-        budget: { amount: 200000, currency: "INR" },
+        quantity: { value: 1000, unit: "units" as const },
+        budget: { amount: 200000, currency: "INR" as const },
         timeline: "immediately",
         additional_requirements: "",
-        machines: [],
+        machines: [] as string[],
       },
       projects: [
         {
@@ -461,10 +461,11 @@ describe("Visionary stage and AI guide flow", () => {
           product: "Bottle",
           industry: "Food & Beverage",
           stage: "Prototype Stage",
+          status: "Request sent",
           requirements: {
             manufacturing_location: "Chennai",
-            quantity: { value: 1000, unit: "units" },
-            budget: { amount: 200000, currency: "INR" },
+            quantity: { value: 1000, unit: "units" as const },
+            budget: { amount: 200000, currency: "INR" as const },
             timeline: "immediately",
             additional_requirements: "Food grade",
             machines: ["Blow Moulding"],
@@ -478,6 +479,7 @@ describe("Visionary stage and AI guide flow", () => {
           product: "Cups",
           industry: "Packaging",
           stage: "Idea Stage",
+          status: "Draft",
           requirements: null,
           created_at: "2026-10-22T00:00:00.000Z",
         },
@@ -491,72 +493,53 @@ describe("Visionary stage and AI guide flow", () => {
           project_name: "Customized Bottle",
           visionary: "Priya",
           machine: "Blow Moulding",
-          quantity: { value: 1000, unit: "units" },
-          required_duration: "1_month",
-          manufacturing_location: "Chennai",
-          budget: { amount: 200000, currency: "INR" },
-          timeline: "immediately",
-          additional_requirements: "",
-          status: "submitted",
-          created_at: "2026-10-23T00:00:00.000Z",
-        },
-      ],
-    });
-
-    const saved = {
-      profile: null,
-      idea: { project: "Renamed Bottle", idea: "A refillable bottle for cafés", product: "Bottle", industry: "Food & Beverage" },
-      stage: "Prototype Stage",
-      requirements: null,
-      projects: [
-        {
-          id: "p1",
-          project: "Renamed Bottle",
-          idea: "A refillable bottle for cafés",
-          product: "Bottle",
-          industry: "Food & Beverage",
-          stage: "Prototype Stage",
-          requirements: {
-            manufacturing_location: "Chennai",
-            quantity: { value: 1000, unit: "units" as const },
-            budget: { amount: 200000, currency: "INR" as const },
-            timeline: "immediately",
-            additional_requirements: "Food grade",
-            machines: ["Blow Moulding"],
-          },
-          created_at: "2026-10-23T00:00:00.000Z",
-        },
-      ],
-      requests: [
-        {
-          id: "r1",
-          request_id: "REQ-1",
-          manufacturer_id: "m1",
-          manufacturer_name: "Tec Info",
-          project_name: "Renamed Bottle",
-          visionary: "Priya",
-          machine: "Blow Moulding",
           quantity: { value: 1000, unit: "units" as const },
           required_duration: "1_month",
           manufacturing_location: "Chennai",
           budget: { amount: 200000, currency: "INR" as const },
           timeline: "immediately",
           additional_requirements: "",
-          status: "Edited",
+          status: "submitted",
           created_at: "2026-10-23T00:00:00.000Z",
+        },
+      ],
+    };
+    setVisionaryData(board);
+    mockLoad.mockResolvedValue(board);
+
+    const saved = {
+      ...board,
+      idea: { project: "Renamed Bottle", idea: "A refillable bottle for cafés", product: "Bottle", industry: "Food & Beverage" },
+      projects: [
+        {
+          ...board.projects[0],
+          project: "Renamed Bottle",
+        },
+      ],
+      requests: [
+        {
+          ...board.requests[0],
+          project_name: "Renamed Bottle",
+          status: "Edited",
         },
       ],
     };
     mockUpdateProject.mockResolvedValue(saved);
 
     const { unmount } = render(<ProjectList onContinue={() => {}} onToast={() => {}} />);
-    expect(screen.getByRole("heading", { name: "View All Projects" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "My Projects" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "+ New Project" })).toBeInTheDocument();
     expect(screen.getByText("Paper Cups")).toBeInTheDocument();
+    expect(screen.getByText("Request sent")).toBeInTheDocument();
+    expect(screen.getByText("Draft")).toBeInTheDocument();
+    expect(screen.getByText(/Stage: Prototype Stage/)).toBeInTheDocument();
+    expect(screen.getByText(/Stage: Idea Stage/)).toBeInTheDocument();
     expect(screen.queryByText("A refillable bottle for cafés")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Customized Bottle/ }));
     expect(screen.getByText("A refillable bottle for cafés")).toBeInTheDocument();
     expect(screen.getByText("Blow Moulding")).toBeInTheDocument();
+    expect(screen.getAllByText("Request sent").length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     fireEvent.change(screen.getByLabelText("Project name"), { target: { value: "Renamed Bottle" } });

@@ -29,7 +29,7 @@ export const VISIONARY_SLIDE_TITLES: Record<VisionarySlide, string> = {
   request: "Create Manufacturing Request – XfactorY",
   submitted: "Manufacturing Request Sent – XfactorY",
   project: "My Project – XfactorY",
-  projects: "View All Projects – XfactorY",
+  projects: "My Projects – XfactorY",
   requests: "View All Requests – XfactorY",
   manufacturer: "Manufacturer Profile – XfactorY",
 };

@@ -113,6 +113,8 @@ async def test_visionary_flow_end_to_end(client):
     r = await client.put("/visionary/project/requirements", headers=v, json=NEEDS)
     assert r.status_code == 200, r.text
     assert r.json()["requirements"] == {**NEEDS, "machines": []}
+    assert r.json()["projects"][0]["stage"] == "Prototype Stage"
+    assert r.json()["projects"][0]["status"] == "Draft"
     status = await client.sql("""SELECT op.status FROM opportunities op JOIN visionary_projects vp
                                  ON vp.opportunity_id=op.id WHERE op.title='Customized Coffee Cups'
                                  ORDER BY op.created_at DESC LIMIT 1""")
@@ -169,6 +171,9 @@ async def test_visionary_flow_end_to_end(client):
     assert sent["manufacturer_name"] == "Kaveri Moulding Works" and sent["visionary"] == "Priya Raman"
     assert sent["project_name"] == "Customized Coffee Cups" and sent["quantity"] == {"value": 1000, "unit": "units"}
     assert (await client.get(f"/visionary/manufacturers/{org}/draft", headers=v)).json() is None
+    me_after_send = (await client.get("/visionary/me", headers=v)).json()
+    assert me_after_send["projects"][0]["status"] == "Request sent"
+    assert me_after_send["projects"][0]["stage"] == "Prototype Stage"
 
     # --- the manufacturer sees it in its existing dashboard and accepts it
     r = await client.get("/manufacturer/bootstrap")
@@ -184,6 +189,8 @@ async def test_visionary_flow_end_to_end(client):
     assert me["profile"] == VISIONARY and me["idea"] == IDEA and me["stage"] == "Prototype Stage"
     assert me["requirements"] == {**NEEDS, "machines": []}
     assert [x["status"] for x in me["requests"]] == ["Accepted"]
+    assert me["projects"][0]["status"] == "In discussion"
+    assert me["projects"][0]["stage"] == "Prototype Stage"
     assert (await client.get(f"/visionary/requests/{sent['id']}", headers=v)).json()["status"] == "Accepted"
 
     # --- database: request linked to engagement, opportunity and both organizations

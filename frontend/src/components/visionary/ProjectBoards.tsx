@@ -1,13 +1,20 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { FlowHeader } from "@/components/visionary/FlowChrome";
 import { errorMessage, useVisionaryApi } from "@/lib/visionary/api";
 import type { VisionarySlide } from "@/lib/visionary/paths";
 import { TIMELINE_LABELS, digitsOnly, initials, type ManufacturingRequest } from "@/lib/visionary/storage";
-import { getVisionaryData, type VisionaryData, type VisionaryProject } from "@/lib/visionary/store";
+import {
+  getVisionaryData,
+  type VisionaryData,
+  type VisionaryProject,
+  type VisionaryProjectStatus,
+} from "@/lib/visionary/store";
 
 const STAGES = ["Idea Stage", "Design Stage", "Prototype Stage", "Ready for Manufacturing"];
+
+const PROJECT_STATUSES: VisionaryProjectStatus[] = ["Draft", "Request sent", "In discussion", "Closed"];
 
 const DURATION_LABELS: Record<string, string> = {
   "1_week": "1 week",
@@ -33,6 +40,13 @@ type EditFields = {
 
 function statusLabel(status: string | undefined): string {
   return status && status !== "submitted" ? status : "Request Sent";
+}
+
+function projectStatus(status: string | undefined): VisionaryProjectStatus {
+  if (status && (PROJECT_STATUSES as string[]).includes(status)) {
+    return status as VisionaryProjectStatus;
+  }
+  return "Draft";
 }
 
 function money(amount: number | undefined): string {
@@ -62,6 +76,7 @@ function projectCards(): VisionaryProject[] {
       product: data.idea?.product ?? "",
       industry: data.idea?.industry ?? "",
       stage: data.stage,
+      status: "Draft",
       requirements: data.requirements,
       created_at: "",
     },
@@ -105,6 +120,7 @@ function ExpandCard({
   title,
   subtitle,
   aside,
+  statusTone,
   children,
 }: {
   open: boolean;
@@ -113,8 +129,19 @@ function ExpandCard({
   title: string;
   subtitle: string;
   aside?: string;
+  statusTone?: VisionaryProjectStatus | string;
   children: ReactNode;
 }) {
+  const tone =
+    statusTone === "Draft"
+      ? " draft"
+      : statusTone === "Request sent"
+        ? " sent"
+        : statusTone === "In discussion"
+          ? " discussion"
+          : statusTone === "Closed"
+            ? " closed"
+            : "";
   return (
     <article className={`card pcard${open ? " open" : ""}`}>
       <button type="button" className="head" aria-expanded={open} onClick={onToggle}>
@@ -125,7 +152,7 @@ function ExpandCard({
           <b>{title}</b>
           {subtitle ? <small>{subtitle}</small> : null}
         </span>
-        {aside ? <span className="badge">{aside}</span> : null}
+        {aside ? <span className={`badge${tone}`}>{aside}</span> : null}
         <span className="chev" aria-hidden="true">
           ▾
         </span>
@@ -135,14 +162,51 @@ function ExpandCard({
   );
 }
 
+/** My Projects dashboard: every project for the signed-in Visionary. */
 export function ProjectList({
   onContinue,
   onToast,
+  onAddProject,
 }: {
   onContinue: (slide: VisionarySlide) => void;
   onToast: (message: string) => void;
+  onAddProject?: () => void;
 }) {
-  const [projects, setProjects] = useState(projectCards);
+  const visionaryApi = useVisionaryApi();
+  const [projects, setProjects] = useState<VisionaryProject[]>(() => projectCards());
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    visionaryApi
+      .load()
+      .then((data) => {
+        if (cancelled) return;
+        const list = data.projects ?? [];
+        setProjects(list.length ? list : projectCards());
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        const message = errorMessage(err, "Couldn’t load your projects. Please try again.");
+        setError(message);
+        onToast(message);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function startNewProject() {
+    if (onAddProject) onAddProject();
+    else onContinue("step2");
+  }
 
   return (
     <div className="view active" id="v-pj">
@@ -151,10 +215,56 @@ export function ProjectList({
         <button type="button" className="back" onClick={() => onContinue("project")}>
           ← Back to My Project
         </button>
-        <h1>View All Projects</h1>
-        <p className="lead">Each project you added is here. Tap a card to see its details, or edit and save it.</p>
-        {projects.length === 0 ? (
-          <div className="empty">You have not added a project yet.</div>
+        <div className="top">
+          <div>
+            <h1>My Projects</h1>
+            <p className="lead">
+              Every project you own is listed here. Stage and status are tracked separately — open a
+              card for details, or start a new one.
+            </p>
+          </div>
+          <button type="button" className="btn btn-primary" onClick={startNewProject}>
+            + New Project
+          </button>
+        </div>
+        {loading ? (
+          <div className="empty" role="status">
+            Loading your projects…
+          </div>
+        ) : error ? (
+          <div className="empty" role="alert">
+            <p>{error}</p>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => {
+                setLoading(true);
+                setError(null);
+                visionaryApi
+                  .load()
+                  .then((data) => {
+                    const list = data.projects ?? [];
+                    setProjects(list.length ? list : projectCards());
+                  })
+                  .catch((err: unknown) => {
+                    const message = errorMessage(err, "Couldn’t load your projects. Please try again.");
+                    setError(message);
+                    onToast(message);
+                  })
+                  .finally(() => setLoading(false));
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        ) : projects.length === 0 ? (
+          <div className="empty">
+            <h3>No projects yet</h3>
+            <p>Create your first project to capture the idea, stage, and manufacturing needs.</p>
+            <button type="button" className="btn btn-primary" onClick={startNewProject}>
+              + New Project
+            </button>
+          </div>
         ) : (
           <div className="plist">
             {projects.map((project) => (
@@ -188,7 +298,10 @@ function ProjectCard({
   const [fields, setFields] = useState<EditFields>(() => editFrom(project));
   const needs = project.requirements;
   const title = project.project || "Untitled project";
-  const subtitle = [project.industry, project.stage].filter(Boolean).join(" · ");
+  const lifecycle = projectStatus(project.status);
+  const stageLabel = project.stage || "Stage not set";
+  const subtitle = [project.industry, `Stage: ${stageLabel}`].filter(Boolean).join(" · ");
+  const canEdit = lifecycle !== "Closed" && project.id !== "current";
 
   function setField(key: keyof EditFields, value: string) {
     setFields((current) => ({ ...current, [key]: value }));
@@ -236,6 +349,8 @@ function ProjectCard({
       mark={(title.charAt(0) || "P").toUpperCase()}
       title={title}
       subtitle={subtitle}
+      aside={lifecycle}
+      statusTone={lifecycle}
     >
       {editing ? (
         <form className="edit-form" onSubmit={save}>
@@ -316,7 +431,8 @@ function ProjectCard({
             rows={[
               ["Product", project.product],
               ["Industry", project.industry],
-              ["Project stage", project.stage],
+              ["Project stage", stageLabel],
+              ["Project status", lifecycle],
               ["Location", needs?.manufacturing_location ?? ""],
               ["Quantity", units(needs?.quantity?.value)],
               ["Budget", money(needs?.budget?.amount)],
@@ -326,16 +442,18 @@ function ProjectCard({
               ["Added", when(project.created_at)],
             ]}
           />
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => {
-              setFields(editFrom(project));
-              setEditing(true);
-            }}
-          >
-            Edit
-          </button>
+          {canEdit ? (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => {
+                setFields(editFrom(project));
+                setEditing(true);
+              }}
+            >
+              Edit
+            </button>
+          ) : null}
         </>
       )}
     </ExpandCard>

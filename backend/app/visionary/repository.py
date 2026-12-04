@@ -165,19 +165,40 @@ class VisionaryRepository:
         await self.db.commit()
 
     # ------------------------------------------------------------------ project
-    async def projects(self, user_id: UUID) -> list[dict]:
-        """Every open project, newest first."""
-        rows = (await self.db.execute(text("""
-            SELECT vp.*, op.title project_name, op.narrative idea_description, op.status opportunity_status
+    async def projects(self, user_id: UUID, *, include_closed: bool = False) -> list[dict]:
+        """Every project owned by this Visionary, newest first.
+
+        Stage (product maturity) lives on visionary_projects.project_stage.
+        Lifecycle status comes from opportunities.status plus the latest booking
+        request for that project. Closed opportunities are omitted by default so
+        the wizard still resumes the newest open project; the My Projects
+        dashboard passes include_closed=True.
+        """
+        closed_filter = "" if include_closed else "AND op.status NOT IN ('closed','cancelled')"
+        rows = (await self.db.execute(text(f"""
+            SELECT vp.*, op.title project_name, op.narrative idea_description, op.status opportunity_status,
+              (
+                SELECT br.status FROM manufacturer_booking_requests br
+                JOIN visionary_request_details d ON d.booking_request_id=br.id
+                WHERE d.project_id=vp.id
+                ORDER BY br.created_at DESC, br.id DESC
+                LIMIT 1
+              ) AS latest_request_status,
+              EXISTS (
+                SELECT 1 FROM manufacturer_booking_requests br
+                JOIN visionary_request_details d ON d.booking_request_id=br.id
+                WHERE d.project_id=vp.id
+                  AND br.status IN ('accepted','confirmation_pending','confirmed','booked')
+              ) AS has_accepted_request
             FROM visionary_projects vp JOIN opportunities op ON op.id=vp.opportunity_id
-            WHERE vp.user_id=:u AND op.status NOT IN ('closed','cancelled')
+            WHERE vp.user_id=:u {closed_filter}
             ORDER BY vp.created_at DESC, vp.id DESC
         """), {"u": user_id})).mappings()
         return [dict(row) for row in rows]
 
     async def project(self, user_id: UUID) -> dict | None:
-        """The Visionary's current (most recent) project."""
-        rows = await self.projects(user_id)
+        """The Visionary's current (most recent open) project."""
+        rows = await self.projects(user_id, include_closed=False)
         return rows[0] if rows else None
 
     async def _insert_project(self, user_id: UUID, title: str) -> None:

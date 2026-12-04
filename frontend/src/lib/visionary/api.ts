@@ -139,7 +139,7 @@ export function useVisionaryApi() {
       saveStage: (stage: string) => put("/project/stage", { stage }),
       saveRequirements: (requirements: VisionaryRequirements, complete: boolean) =>
         put("/project/requirements", { ...requirements, complete }),
-      /** View All Projects "Save". Returns the refreshed overview. */
+      /** My Projects "Save". Returns the refreshed overview. */
       updateProject: (
         id: string,
         project: {
