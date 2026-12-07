@@ -504,3 +504,43 @@ async def test_editable_page_saves_several_fields_at_once(client):
     assert "About the company" in labels and "City" not in labels
     r = await client.patch(f"/admin/manufacturers/{org}/fields/batch", headers=admin, json={"changes": good})
     assert r.status_code == 422                                      # nothing changed
+
+
+async def test_security_review_links_and_reminders(client, clerk_stub):
+    """Security review (7 Dec 2026): roles that cannot invite never see a working link; a reminder
+    is sent once even when two job runs overlap, and never for a link cancelled meanwhile."""
+    import asyncio
+    from app.core.config import get_settings
+    accounts, tickets = clerk_stub
+    t = uuid.uuid4().hex[:6]
+    admin = await admin_headers(client)
+    org = await imported(client, f"Amaravathi Agro {t}")
+    email = f"kavin.{t}@example.com"
+    r = await client.post(f"/admin/manufacturers/{org}/invitations", headers=admin,
+                          json={"contactName": "Kavin", "email": email})
+    inv = r.json()["invitation"]["id"]
+    for role in ("support_specialist", "verification_analyst"):
+        h = await admin_headers(client, role)
+        rows = (await client.get(f"/admin/manufacturers/{org}/invitations", headers=h)).json()["invitations"]
+        assert rows[0]["status"] == "invited" and rows[0]["link"] is None
+    rows = (await client.get(f"/admin/manufacturers/{org}/invitations", headers=admin)).json()["invitations"]
+    assert rows[0]["link"]                                            # administrators still have Copy link
+
+    settings = get_settings()
+    old = settings.invitation_job_secret
+    settings.invitation_job_secret = "job-secret"
+    try:
+        await client.sql("UPDATE manufacturer_invitations SET last_sent_at = now() - interval '4 days' WHERE id = CAST(:i AS uuid)", i=inv)
+        job = lambda: client.post("/jobs/invitation-reminders", headers={"X-Job-Secret": "job-secret"})  # noqa: E731
+        a, b = await asyncio.gather(job(), job())
+        assert a.status_code == b.status_code == 200
+        sent = await client.sql("SELECT count(*) FROM email_deliveries WHERE to_email = :e AND template = 'manufacturer_invite_reminder'", e=email)
+        assert sent[0][0] == 1                                        # one reminder, not two
+        # cancelled before the next reminder is due: none is sent
+        await client.post(f"/admin/invitations/{inv}/cancel", headers=admin)
+        await client.sql("UPDATE manufacturer_invitations SET last_sent_at = now() - interval '8 days' WHERE id = CAST(:i AS uuid)", i=inv)
+        assert (await job()).status_code == 200
+        sent = await client.sql("SELECT count(*) FROM email_deliveries WHERE to_email = :e AND template = 'manufacturer_invite_reminder'", e=email)
+        assert sent[0][0] == 1
+    finally:
+        settings.invitation_job_secret = old

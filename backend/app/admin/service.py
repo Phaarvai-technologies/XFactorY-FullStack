@@ -1235,10 +1235,24 @@ class AdminService:
         detail["email"] = {**email, "to": u["email"]}
         return detail
 
+    TEST_EMAILS_PER_DAY = 20
+
     async def send_test_email(self, admin: AdminContext, to: str | None) -> dict:
-        to = (to or admin.email).strip()
+        """Security review (7 Dec 2026): a test email goes to the admin's own address; only
+        platform administrators may pick another address, and at most TEST_EMAILS_PER_DAY test
+        emails per admin are sent per day, so this cannot be used to send mail from the domain at will."""
+        own = (admin.email or "").strip()
+        to = (to or own).strip()
+        if to.lower() != own.lower() and "platform_administrator" not in admin.roles:
+            raise HTTPException(403, "You can send a test email only to your own address.")
+        sent_today = await self.db.scalar(text("""
+            SELECT count(*) FROM email_deliveries
+            WHERE template = 'test' AND user_id = :u AND created_at > now() - interval '1 day'
+        """), {"u": admin.user_id})
+        if (sent_today or 0) >= self.TEST_EMAILS_PER_DAY:
+            raise HTTPException(429, "Too many test emails today. Please try again tomorrow.")
         subject, text_body, html = tpl.test_email(admin.name)
-        result = await self.mailer.send(to, "test", subject, text_body, html, user_id=None)
+        result = await self.mailer.send(to, "test", subject, text_body, html, user_id=admin.user_id)
         return {**result, "to": to, "smtpConfigured": self.mailer.enabled}
 
     async def recent_errors(self) -> list[dict]:

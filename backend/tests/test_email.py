@@ -181,3 +181,47 @@ async def test_welcome_is_skipped_when_email_is_off(monkeypatch):
     from app.core.config import get_settings
     monkeypatch.setattr(get_settings(), "smtp_host", "")
     assert await welcome.send_welcome(uuid.uuid4()) is None  # no DB call, nothing claimed
+
+
+@needs_all
+async def test_test_email_is_limited(client):  # noqa: F811
+    """Security review (7 Dec 2026): other roles send test emails only to their own address;
+    at most 20 a day per admin."""
+    from test_manufacturer_invitations import admin_headers
+    support = await admin_headers(client, "support_specialist")
+    r = await client.post("/admin/support/test-email", headers=support, json={"to": "someone.else@example.com"})
+    assert r.status_code == 403
+    assert (await client.post("/admin/support/test-email", headers=support, json={})).status_code == 200
+    admin = await make_admin(client, f"admin_{uuid.uuid4().hex[:8]}")
+    for _ in range(20):
+        assert (await client.post("/admin/support/test-email", headers=admin, json={"to": "x@example.com"})).status_code == 200
+    assert (await client.post("/admin/support/test-email", headers=admin, json={"to": "x@example.com"})).status_code == 429
+
+
+async def test_reply_to_masked_logs_and_placeholder_sender(monkeypatch, caplog):
+    """Reply-To goes to a mailbox the team reads; logs hide most of the address; production never
+    sends from the example sender."""
+    import httpx
+    from app.core import email as email_mod
+    from app.core.email import Mailer, masked
+    assert masked("ravi@vaigai.in") == "r***@vaigai.in" and masked("bad") == "***"
+    msg = Mailer(settings(email_from="XfactorY <noreply@phaarvai.com>",
+                          email_reply_to="XfactorY Team <team@phaarvai.com>"))._build("a@example.com", "Hi", "Body", None)
+    assert msg["Reply-To"] == "XfactorY Team <team@phaarvai.com>"
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        import json
+        seen["body"] = json.loads(request.read())
+        return httpx.Response(401, json={"message": "Key not found"})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(email_mod.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    m = Mailer(settings(brevo_api_key="k", email_from="XfactorY <noreply@phaarvai.com>", email_reply_to="team@phaarvai.com"))
+    with caplog.at_level("WARNING", logger="xy.email"):
+        await m.send("ravi@vaigai.in", "test", "Hi", "Body")
+    assert seen["body"]["replyTo"] == {"email": "team@phaarvai.com"}
+    assert "ravi@vaigai.in" not in caplog.text and "r***@vaigai.in" in caplog.text
+    prod = Mailer(settings(brevo_api_key="k", environment="production"))      # EMAIL_FROM left at the example
+    r = await prod.send("a@example.com", "test", "Hi", "Body")
+    assert r["status"] == "failed" and "EMAIL_FROM" in r["error"]

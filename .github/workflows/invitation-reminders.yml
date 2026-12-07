@@ -15,6 +15,11 @@ on:
 
 permissions: {}
 
+# Never two runs at once (a scheduled and a manual run): the backend also guards each reminder.
+concurrency:
+  group: invitation-reminders
+  cancel-in-progress: false
+
 jobs:
   remind:
     runs-on: ubuntu-latest

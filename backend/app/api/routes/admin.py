@@ -227,7 +227,7 @@ async def manufacturer_invitations(org_id: UUID, admin: Admin, svc: Svc):
     """Magic-link invitations (newest first, each open one with its shareable link) and where the
     company's details came from."""
     from app import invitations
-    return {"invitations": await invitations.list_for_company(svc.db, svc.settings, org_id),
+    return {"invitations": await invitations.list_for_company(svc.db, svc.settings, org_id, admin.roles),
             "details": await invitations.details_state(svc.db, org_id),
             "canInvite": bool(set(admin.roles) & set(invitations.INVITE_ROLES))}
 

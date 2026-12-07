@@ -36,6 +36,7 @@ class Settings(BaseSettings):
 
     @field_validator("database_url", "clerk_issuer", "clerk_jwks_url", "clerk_secret_key",
                      "clerk_webhook_signing_secret", "gemini_api_key", "anthropic_api_key", "gemini_relay_secret",
+                     "brevo_api_key", "smtp_password", "invitation_job_secret", "email_from", "email_reply_to",
                      "visionary_ai_model", "visionary_ai_fallback_model", mode="before")
     @classmethod
     def _trimmed(cls, value):
@@ -136,6 +137,12 @@ class Settings(BaseSettings):
     smtp_security: Literal["none", "starttls", "ssl"] = "none"
     smtp_timeout_seconds: int = 10
     email_from: str = "XfactorY Factory <no-reply@xyfactory.local>"
+    # Where replies go (a mailbox the team reads), e.g. XfactorY Team <team@phaarvai.com>.
+    # Empty = no Reply-To (replies go to EMAIL_FROM).
+    email_reply_to: str = ""
+    # The email log (email_deliveries) keeps this many days; older rows are deleted by the daily
+    # invitation-reminders job. 0 = keep everything.
+    email_log_days: int = 180
     # Links in emails point here (the frontend), e.g. https://your-app.vercel.app
     app_base_url: str = "http://localhost:3000"
 
