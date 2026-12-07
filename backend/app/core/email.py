@@ -27,6 +27,12 @@ BREVO_API_URL = "https://api.brevo.com/v3/smtp/email"
 EMAIL_RE = re.compile(r"^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$")
 
 
+def masked(address: str) -> str:
+    """For server logs: "ravi@vaigai.in" -> "r***@vaigai.in" (the full address is in email_deliveries)."""
+    local, _, domain = (address or "").partition("@")
+    return f"{local[:1]}***@{domain}" if domain else "***"
+
+
 def one_line(value: str | None, limit: int = 200) -> str:
     """Header-safe text: no line breaks (prevents header injection), bounded length."""
     return re.sub(r"[\r\n\t]+", " ", value or "").strip()[:limit]
@@ -41,10 +47,21 @@ class Mailer:
     def enabled(self) -> bool:
         return bool(self.settings.smtp_host or self.settings.brevo_api_key)
 
+    def _placeholder_sender(self) -> bool:
+        """Production with the example sender (…@xyfactory.local) left in EMAIL_FROM."""
+        domain = parseaddr(self.settings.email_from)[1].rpartition("@")[2].lower()
+        return self.settings.environment == "production" and (not domain or domain.endswith(".local"))
+
+    def _reply_to(self) -> str | None:
+        value = one_line(self.settings.email_reply_to, 320)
+        return value if value and EMAIL_RE.match(parseaddr(value)[1] or "") else None
+
     def _build(self, to: str, subject: str, text_body: str, html_body: str | None) -> EmailMessage:
         msg = EmailMessage()
         msg["From"] = self.settings.email_from
         msg["To"] = to
+        if self._reply_to():
+            msg["Reply-To"] = self._reply_to()
         msg["Subject"] = one_line(subject)
         msg["Date"] = formatdate(localtime=False)
         domain = parseaddr(self.settings.email_from)[1].split("@")[-1] or "xyfactory.local"
@@ -74,6 +91,9 @@ class Mailer:
         name, address = parseaddr(self.settings.email_from)
         sender = {"email": address, **({"name": name} if name else {})}
         payload = {"sender": sender, "to": [{"email": to}], "subject": one_line(subject), "textContent": text_body}
+        if self._reply_to():
+            reply_name, reply_address = parseaddr(self._reply_to())
+            payload["replyTo"] = {"email": reply_address, **({"name": reply_name} if reply_name else {})}
         if html_body:
             payload["htmlContent"] = html_body
         async with httpx.AsyncClient(timeout=self.settings.smtp_timeout_seconds + 5) as client:
@@ -96,12 +116,15 @@ class Mailer:
             status, error = "failed", "Invalid recipient address"
         elif not self.enabled:
             status, error = "skipped", "Email is off (SMTP_HOST is not set)"
+        elif self._placeholder_sender():
+            status, error = "failed", "EMAIL_FROM is still the example address; set the verified sender"
+            log.warning("Email '%s' not sent: EMAIL_FROM is the example address", template)
         elif self.settings.brevo_api_key:
             try:
                 message_id = await self._deliver_brevo(to, subject, text_body, html_body)
             except Exception as exc:  # noqa: BLE001 - reported, never raised to the caller
                 status, error = "failed", f"{type(exc).__name__}: {exc}"[:300]
-                log.warning("Email '%s' to %s failed: %s", template, to, error)
+                log.warning("Email '%s' to %s failed: %s", template, masked(to), error)
         else:
             try:
                 msg = self._build(to, subject, text_body, html_body)
@@ -109,7 +132,7 @@ class Mailer:
                 await asyncio.to_thread(self._deliver, msg)
             except Exception as exc:  # noqa: BLE001 - reported, never raised to the caller
                 status, error = "failed", f"{type(exc).__name__}: {exc}"[:300]
-                log.warning("Email '%s' to %s failed: %s", template, to, error)
+                log.warning("Email '%s' to %s failed: %s", template, masked(to), error)
         await self._record(to, template, one_line(log_subject if log_subject is not None else subject), status, error, message_id, user_id, organization_id)
         return {"status": status, "error": error}
 

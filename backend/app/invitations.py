@@ -162,13 +162,17 @@ async def _send(db: AsyncSession, settings: Settings, row: dict, code: str, remi
 
 
 # ---------------------------------------------------------------------------- admin side
-async def list_for_company(db: AsyncSession, settings: Settings, org_id: UUID) -> list[dict]:
+async def list_for_company(db: AsyncSession, settings: Settings, org_id: UUID,
+                           roles: tuple[str, ...] = ()) -> list[dict]:
     rows = (await db.execute(text("""
         SELECT i.*, u.display_name created_by_name FROM manufacturer_invitations i
         LEFT JOIN users u ON u.id = i.created_by_user_id
         WHERE i.organization_id = :o ORDER BY i.created_at DESC
     """), {"o": org_id})).mappings().all()
-    return [{**_view(dict(r), settings), "link": current_link(settings, dict(r))} for r in rows]
+    # The link signs the manufacturer in: only roles that may invite get it (security review,
+    # 7 Dec 2026), so other admin roles cannot open a manufacturer's account through it.
+    show = bool(set(roles) & set(INVITE_ROLES))
+    return [{**_view(dict(r), settings), "link": current_link(settings, dict(r)) if show else None} for r in rows]
 
 
 async def create(db: AsyncSession, settings: Settings, clerk: ClerkManagement, *, admin_id: UUID,
@@ -612,13 +616,28 @@ async def send_reminders(db: AsyncSession, settings: Settings, now: datetime | N
         due = sum(1 for d in days if now - row["last_sent_at"] >= timedelta(days=d))
         if due <= row["reminders_sent"]:
             continue
-        code = _code(settings, row["id"], row["send_count"])
-        await db.execute(text("""
+        # Claim this reminder first: only one run can move reminders_sent up, so overlapping runs
+        # (a retry, a manual run) never send it twice, and an invitation cancelled, accepted or
+        # resent meanwhile gets no reminder (security review, 7 Dec 2026).
+        claimed = (await db.execute(text("""
             UPDATE manufacturer_invitations SET reminders_sent = :n, last_reminded_at = :now, updated_at = now()
-            WHERE id = :i
-        """), {"i": row["id"], "n": due, "now": now})
+            WHERE id = :i AND reminders_sent < :n AND send_count = :sc
+              AND status IN ('invited', 'opened') AND expires_at > :now AND email IS NOT NULL
+            RETURNING *
+        """), {"i": row["id"], "n": due, "now": now, "sc": row["send_count"]})).mappings().first()
         await db.commit()
+        if not claimed:
+            continue
+        row = dict(claimed)
+        code = _code(settings, row["id"], row["send_count"])
         await _send(db, settings, row, code, reminder=True)
         await db.commit()
         sent += 1
-    return {"reminded": sent, "expired": len(expired)}
+    # Privacy (security review, 7 Dec 2026): old entries of the email log are deleted.
+    cleaned = 0
+    if settings.email_log_days > 0:
+        cleaned = (await db.execute(text("""
+            DELETE FROM email_deliveries WHERE created_at < CAST(:now AS timestamptz) - make_interval(days => :d)
+        """), {"now": now, "d": settings.email_log_days})).rowcount or 0
+        await db.commit()
+    return {"reminded": sent, "expired": len(expired), "emailLogCleaned": cleaned}
