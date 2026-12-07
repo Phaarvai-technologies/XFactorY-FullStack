@@ -20,7 +20,8 @@ class FakeModel:
     async def __call__(self, settings, system, messages):
         from app.visionary.ai import AiUnavailable
         if self.fail:
-            raise AiUnavailable("provider 500")
+            raise AiUnavailable("provider 429", busy=True, reason="quota",
+                                detail="429 RESOURCE_EXHAUSTED: Quota exceeded for metric generate_content_free_tier_requests")
         self.calls.append({"system": system, "messages": messages})
         return self.answer, {"input_tokens": 100, "output_tokens": 50, "latency_ms": 5}
 
@@ -182,6 +183,8 @@ async def test_duplicates_failures_and_other_users(client, model):  # noqa: F811
     model.fail = True
     r = await send(client, v, "guide", message="will fail")
     assert r.status_code == 502 and "continue without it" in r.json()["detail"]
+    # the reason, for the team (browser console / Network), never shown on the screen
+    assert r.json()["code"] == "ai_quota" and "RESOURCE_EXHAUSTED" in r.json()["reason"]
     assert len((await client.get("/visionary/ai/guide", headers=v)).json()["messages"]) == 2
     assert (await client.get("/visionary/me", headers=v)).json()["idea"] == IDEA
     # another Visionary sees nothing and cannot act on this conversation
@@ -204,6 +207,8 @@ class _Settings:
         self.visionary_ai_model = kw.get("model", "")
         self.visionary_ai_timeout_seconds = 5
         self.visionary_ai_fallback_model = ""
+        self.gemini_relay_url = kw.get("relay", "")
+        self.gemini_relay_secret = kw.get("relay_secret", "")
 
 
 def test_provider_choice():
@@ -282,8 +287,9 @@ async def test_gemini_request_and_answer(gemini_server):
     ai.RETRY_DELAYS, delays = (0.0, 0.0), ai.RETRY_DELAYS
     replies.extend([(429, {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED"}})] * 3)          # quota (retried)
     try:
-        with pytest.raises(AiUnavailable, match="provider 429"):
+        with pytest.raises(AiUnavailable, match="provider 429") as caught:
             await call_model(settings, "S", [{"role": "user", "content": "x"}])
+        assert caught.value.reason == "quota" and "RESOURCE_EXHAUSTED" in caught.value.detail
     finally:
         ai.RETRY_DELAYS = delays
 
@@ -401,3 +407,19 @@ async def test_timeout_moves_to_the_fallback_model(monkeypatch):
     settings.visionary_ai_fallback_model = "gemini-3.1-flash-lite"
     tool, usage = await ai.call_model(settings, "S", [{"role": "user", "content": "q"}])
     assert calls == ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"] and usage["model"] == "gemini-3.1-flash-lite"
+
+
+async def test_gemini_through_the_vercel_relay(gemini_server):
+    """Dec 2026: Google refused the Render server's address ("User location is not supported");
+    with GEMINI_RELAY_URL the same request goes to the Vercel relay, with its secret."""
+    from app.visionary.ai import call_model
+    seen, replies = gemini_server
+    from app.visionary import ai
+    base = ai.GEMINI_URL.split("/v1beta")[0]
+    settings = _Settings(gemini="g-key", relay=f"{base}/xfactory/api/ai-relay", relay_secret="relay-s3cret")
+    replies.append((200, {"candidates": [{"content": {"role": "model", "parts": [
+        {"functionCall": {"name": "respond", "args": {"reply": "Hi via relay"}}}]}}]}))
+    tool, _ = await call_model(settings, "S", [{"role": "user", "content": "x"}])
+    assert tool["reply"] == "Hi via relay"
+    assert seen["path"] == "/xfactory/api/ai-relay?model=gemini-3.5-flash-lite"
+    assert seen["headers"]["x-relay-secret"] == "relay-s3cret" and seen["headers"]["x-goog-api-key"] == "g-key"

@@ -83,6 +83,10 @@ export function useAiChat(panel: AiPanel, newProject = false) {
       return true;
     } catch (caught) {
       failed.current = body; // "Try again" re-sends the same request (same id: answered once)
+      if (caught instanceof ApiError && caught.status === 502) {
+        // For the team: why the AI did not answer (e.g. ai_quota, ai_key), in the browser console.
+        console.warn("AI assistant unavailable:", caught.code ?? "", caught.data?.reason ?? "");
+      }
       if (caught instanceof ApiError && caught.status === 503) setState("off");
       // 502 / 503 carry the backend's own wording ("not available right now ... continue without it").
       const unavailable = caught instanceof ApiError && (caught.status === 502 || caught.status === 503) && caught.message;

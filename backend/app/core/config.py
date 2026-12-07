@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     terms_version: str = "terms-1.2;privacy-1.4"
 
     @field_validator("database_url", "clerk_issuer", "clerk_jwks_url", "clerk_secret_key",
-                     "clerk_webhook_signing_secret", "gemini_api_key", "anthropic_api_key",
+                     "clerk_webhook_signing_secret", "gemini_api_key", "anthropic_api_key", "gemini_relay_secret",
                      "visionary_ai_model", "visionary_ai_fallback_model", mode="before")
     @classmethod
     def _trimmed(cls, value):
@@ -95,6 +95,13 @@ class Settings(BaseSettings):
     # Optional second model, used only when the main one is still overloaded ("high demand",
     # rate limited, not answering) after short retries. Set it empty for no fallback.
     visionary_ai_fallback_model: str = "gemini-3.1-flash-lite"
+    # Gemini through the Vercel relay (frontend app/api/ai-relay/route.ts), for when Google answers
+    # "User location is not supported" to the Render server's address (Dec 2026: the same key
+    # works from India and from Vercel). Empty = call Google directly (default). Set both:
+    #   GEMINI_RELAY_URL=https://<the Vercel site><base path>/api/ai-relay
+    #   GEMINI_RELAY_SECRET=<long random text>, the same as AI_RELAY_SECRET on Vercel.
+    gemini_relay_url: str = ""
+    gemini_relay_secret: str = ""
 
     # TEMPORARY (testing only): VISIONARY_SHOW_UNVERIFIED_MANUFACTURERS=true lets every signed-up
     # manufacturer match the Visionary's location and machines on "Find a Manufacturer" (approved or

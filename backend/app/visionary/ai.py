@@ -90,9 +90,40 @@ class AiAcceptedIn(_Model):
 
 
 class AiUnavailable(Exception):
-    def __init__(self, message: str, busy: bool = False):
+    def __init__(self, message: str, busy: bool = False, reason: str = "other", detail: str = ""):
         super().__init__(message)
         self.busy = busy  # provider overloaded / rate limited (temporary): another model may answer
+        # Why, for the team (shown in the browser's Network/Console, never on the screen):
+        # key | quota | busy | model | timeout | network | no_answer | other; `detail` = provider's words.
+        self.reason = reason
+        self.detail = detail
+
+
+def _reason(status: int) -> str:
+    if status in (400, 401, 403):
+        return "key"          # usually "API key not valid" / "permission denied" (the detail says)
+    if status == 404:
+        return "model"
+    if status == 429:
+        return "quota"
+    return "busy" if status >= 500 else "other"
+
+
+def _provider_words(response) -> str:
+    """The provider's own error text (e.g. Google's status + message), short; never a key."""
+    try:
+        err = response.json().get("error") or {}
+        text_ = f"{err.get('status') or err.get('type') or ''}: {err.get('message') or ''}".strip(": ")
+    except (ValueError, AttributeError):
+        text_ = response.text
+    return " ".join(str(text_).split())[:240]
+
+
+class AiFailed(Exception):
+    """Raised by send(): the route answers 502 with the plain message plus `code` and `reason`."""
+    def __init__(self, reason: str, detail: str):
+        super().__init__(reason)
+        self.reason, self.detail = reason, detail
 
 
 # Temporary provider states worth retrying: rate limit, overload, gateway errors.
@@ -235,10 +266,12 @@ async def _post(settings: Settings, url: str, headers: dict, body: dict) -> dict
             except httpx.TimeoutException as exc:
                 # not retried on the same model (it already used the time budget), but an overloaded
                 # model often just stops answering: the fallback model may still answer
-                raise AiUnavailable(f"network: {exc.__class__.__name__}", busy=True) from exc
+                raise AiUnavailable(f"network: {exc.__class__.__name__}", busy=True, reason="timeout",
+                                    detail=f"no answer within {settings.visionary_ai_timeout_seconds}s") from exc
             except httpx.HTTPError as exc:
                 if attempt == len(RETRY_DELAYS):
-                    raise AiUnavailable(f"network: {exc.__class__.__name__}", busy=True) from exc
+                    raise AiUnavailable(f"network: {exc.__class__.__name__}", busy=True, reason="network",
+                                        detail=exc.__class__.__name__) from exc
                 response = None
                 continue
             if response.status_code not in RETRY_STATUSES:
@@ -246,7 +279,9 @@ async def _post(settings: Settings, url: str, headers: dict, body: dict) -> dict
             log.warning("AI provider busy (%s), attempt %s", response.status_code, attempt + 1)
     if response.status_code != 200:
         log.warning("AI provider answered %s: %s", response.status_code, response.text[:300])
-        raise AiUnavailable(f"provider {response.status_code}", busy=response.status_code in RETRY_STATUSES)
+        raise AiUnavailable(f"provider {response.status_code}", busy=response.status_code in RETRY_STATUSES,
+                            reason=_reason(response.status_code),
+                            detail=f"{response.status_code} {_provider_words(response)}")
     try:
         return response.json()
     except ValueError as exc:
@@ -279,7 +314,14 @@ async def _call_gemini(settings: Settings, model: str, system: str, messages: li
     """Gemini generateContent with the `respond` function forced (mode ANY, only that function)."""
     contents = [{"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]}
                 for m in messages]
-    data = await _post(settings, GEMINI_URL.format(model=model), {"x-goog-api-key": settings.gemini_api_key}, {
+    relay = (getattr(settings, "gemini_relay_url", "") or "").strip()
+    if relay:
+        # Through the Vercel relay (see config.gemini_relay_url): same request, same answer.
+        url = f"{relay}?model={model}"
+        headers = {"x-goog-api-key": settings.gemini_api_key, "x-relay-secret": settings.gemini_relay_secret}
+    else:
+        url, headers = GEMINI_URL.format(model=model), {"x-goog-api-key": settings.gemini_api_key}
+    data = await _post(settings, url, headers, {
         "systemInstruction": {"parts": [{"text": system}]},
         "contents": contents,
         "tools": [{"functionDeclarations": [{"name": "respond", "description": RESPOND_TOOL["description"],
@@ -319,7 +361,7 @@ async def call_model(settings: Settings, system: str, messages: list[dict]) -> t
         model = fallback
         tool, usage = await call(settings, model, system, messages)
     if not isinstance(tool, dict):
-        raise AiUnavailable("no structured answer")
+        raise AiUnavailable("no structured answer", reason="no_answer")
     usage.update(provider=provider, model=model, latency_ms=int((time.monotonic() - started) * 1000))
     return tool, usage
 
@@ -583,8 +625,10 @@ class VisionaryAi:
         try:
             raw, usage = await call_model(self.settings, system, history)
         except AiUnavailable as exc:
-            log.warning("Visionary AI unavailable: %s", exc)
-            raise HTTPException(502, UNAVAILABLE) from exc
+            log.warning("Visionary AI unavailable: %s (%s) %s", exc, exc.reason, exc.detail)
+            # The screen keeps the plain message; the reason is in the answer for the team
+            # (browser console / Network), e.g. "quota: 429 RESOURCE_EXHAUSTED: ...".
+            raise AiFailed(exc.reason, exc.detail) from exc
         answer = validate_answer(raw, panel)
 
         # Store the turn (re-checked under the lock: a parallel duplicate may have finished first).

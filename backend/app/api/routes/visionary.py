@@ -7,6 +7,7 @@ manufacturer data is read-only and limited to public fields.
 from typing import Annotated
 from uuid import UUID
 
+from fastapi.responses import JSONResponse
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -123,8 +124,14 @@ async def ai_history(panel: Panel, actor: CurrentActor, ai: Ai, new_project: boo
 async def ai_message(panel: Panel, body: AiMessageIn, actor: CurrentActor, ai: Ai):
     """Ask the assistant. `form`: the screen's current (possibly unsaved) values. Returns the
     stored user turn and the reply; proposed field values are in reply.suggestions[].fields and
-    are never applied here. 503/502 when the assistant is off or unavailable."""
-    return await ai.send(actor, panel, body)
+    are never applied here. 503/502 when the assistant is off or unavailable; a 502 also carries
+    `code` (ai_key, ai_quota, ai_busy, ai_model, ai_timeout, ...) and the provider's `reason`."""
+    from app.visionary.ai import UNAVAILABLE, AiFailed
+    try:
+        return await ai.send(actor, panel, body)
+    except AiFailed as exc:
+        return JSONResponse({"detail": UNAVAILABLE, "code": f"ai_{exc.reason}", "reason": exc.detail},
+                            status_code=502)
 
 
 @router.post("/ai/{panel}/accepted")
