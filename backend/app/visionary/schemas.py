@@ -105,6 +105,9 @@ class RequirementsIn(_Model):
     budget: Budget = Budget()
     timeline: Timeline = ""
     additional_requirements: str = Field(default="", max_length=500)
+    # Request form "Required duration". None = not sent: the saved value is left as it is
+    # (the Manufacturing needs step does not know about it); "" clears it.
+    required_duration: Duration | None = None
     complete: bool = True
 
     @field_validator("machines")

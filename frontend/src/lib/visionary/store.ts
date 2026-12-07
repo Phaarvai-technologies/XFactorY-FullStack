@@ -29,6 +29,8 @@ export type VisionaryData = {
   idea: VisionaryIdea | null;
   stage: string;
   requirements: VisionaryRequirements | null;
+  /** Request form "Required duration" of the current project (absent until chosen). */
+  required_duration?: string;
   /** Newest first. The flow still resumes from the first item. */
   projects: VisionaryProject[];
   /** Oldest first; the screens show the latest. */
@@ -75,6 +77,12 @@ export function setVisionaryData(next: VisionaryData): void {
  * Visionary overview page is then skipped. */
 export function hasVisionaryDetails(data: VisionaryData = current): boolean {
   return Boolean(data.profile) || data.projects.length > 0 || data.requests.length > 0;
+}
+
+/** Keeps the chosen duration at once (before the save answers), so leaving the form and
+ * coming back never shows the placeholder again. */
+export function setVisionaryDuration(duration: string): void {
+  current = { ...current, required_duration: duration };
 }
 
 export function addVisionaryRequest(request: ManufacturingRequest): void {

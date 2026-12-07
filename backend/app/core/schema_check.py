@@ -20,6 +20,7 @@ REQUIRED = [
     ("users", "personal_email", "024_personal_email.sql"),
     ("manufacturer_submissions", "correction_fields", "025_approval_first.sql"),
     ("visionary_projects", "required_machines", "027_visionary_required_machines.sql"),
+    ("visionary_projects", "required_duration", "031_visionary_required_duration.sql"),
     ("manufacturer_invitations", None, "028_manufacturer_invitations.sql"),
     ("organizations", "details_source", "028_manufacturer_invitations.sql"),
     ("manufacturer_invitations", "accepted_role", "029_magic_link_any_company.sql"),
