@@ -67,6 +67,30 @@ function initialFields(draft: Partial<RequestDraft> | null): DraftFields {
   };
 }
 
+export const QUANTITY_REQUIRED = "Quantity is required.";
+export const QUANTITY_INVALID = "Quantity must be greater than 0.";
+export const DURATION_REQUIRED = "Please select the required duration.";
+const MAX_QUANTITY = 1_000_000_000; // same limit as the server
+
+/**
+ * Checks the Quantity text exactly as typed (nothing is stripped or "fixed" first, so "-5"
+ * or "1.5" are errors, never 5 or 15). Only the thousands separators the field itself adds
+ * are allowed. Returns the number, or the message to show.
+ */
+export function parseQuantity(raw: string): { value: number; error: null } | { value: null; error: string } {
+  const text = String(raw ?? "").trim();
+  if (!text) return { value: null, error: QUANTITY_REQUIRED };
+  if (!/^\d(?:[\d,]*\d)?$/.test(text) || text.includes(",,")) {
+    return { value: null, error: QUANTITY_INVALID };
+  }
+  const value = Number(text.replace(/,/g, ""));
+  if (!Number.isSafeInteger(value) || value < 1) return { value: null, error: QUANTITY_INVALID };
+  if (value > MAX_QUANTITY) {
+    return { value: null, error: `Quantity can be at most ${MAX_QUANTITY.toLocaleString("en-IN")}.` };
+  }
+  return { value, error: null };
+}
+
 type Loaded = { manufacturer: SelectedManufacturer | null; draft: RequestDraft | null };
 
 /**
@@ -147,15 +171,37 @@ function RequestForm({
     : "";
   const [form, setForm] = useState<DraftFields>(() => initialFields(draft));
   const [errors, setErrors] = useState<Record<string, boolean>>({});
+  // Messages for the two fields whose text depends on what is wrong with them.
+  const [quantityError, setQuantityError] = useState("");
+  const [durationError, setDurationError] = useState("");
   const [manufacturerError, setManufacturerError] = useState(false);
   const [sending, setSending] = useState(false);
 
-  function setNumeric(key: "quantity" | "budget", raw: string, caretFromEnd: number) {
+  function setQuantity(raw: string, caretFromEnd: number) {
+    // Digits (and the commas this field adds) are formatted; anything else is kept exactly
+    // as typed so it can be reported instead of being silently turned into a valid number.
+    const plain = /^[\d,]*$/.test(raw);
+    const next = plain ? formatIndianNumber(raw) : raw;
+    setForm((current) => ({ ...current, quantity: next }));
+    const { error } = parseQuantity(next);
+    // Clear as soon as it is valid; an empty field only complains once it already has an error.
+    setQuantityError((current) => (!next.trim() ? current && QUANTITY_REQUIRED : (error ?? "")));
+    setErrors((current) => ({ ...current, quantity: false }));
+    if (!plain) return;
+    requestAnimationFrame(() => {
+      const input = document.getElementById("mr-quantity");
+      if (!(input instanceof HTMLInputElement)) return;
+      const position = Math.max(0, next.length - caretFromEnd);
+      input.setSelectionRange(position, position);
+    });
+  }
+
+  function setNumeric(key: "budget", raw: string, caretFromEnd: number) {
     const formatted = formatIndianNumber(raw);
     setForm((current) => ({ ...current, [key]: formatted }));
     setErrors((current) => ({ ...current, [key]: false }));
     requestAnimationFrame(() => {
-      const input = document.getElementById(key === "quantity" ? "mr-quantity" : "mr-budget");
+      const input = document.getElementById("mr-budget");
       if (!(input instanceof HTMLInputElement)) return;
       const position = Math.max(0, formatted.length - caretFromEnd);
       input.setSelectionRange(position, position);
@@ -181,7 +227,8 @@ function RequestForm({
       project_name: project,
       visionary: getVisionaryData().profile?.name || "",
       machine: resolvedMachine,
-      quantity: { value: parseInt(digitsOnly(form.quantity) || "0", 10), unit: "units" },
+      // 0 only when invalid; callers validate before using the payload.
+      quantity: { value: parseQuantity(form.quantity).value ?? 0, unit: "units" },
       required_duration: form.required_duration,
       manufacturing_location: form.manufacturing_location.trim(),
       budget: { amount: parseInt(digitsOnly(form.budget) || "0", 10), currency: "INR" },
@@ -192,7 +239,7 @@ function RequestForm({
   }
 
   const any = Boolean(
-    digitsOnly(form.quantity) ||
+    form.quantity.trim() ||
       form.required_duration ||
       form.manufacturing_location.trim() ||
       digitsOnly(form.budget) ||
@@ -203,23 +250,21 @@ function RequestForm({
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (sending) return;
-    if (!manufacturer) {
-      setManufacturerError(true);
-      return;
-    }
-    const data = payload("submitted");
-    if (!data) {
-      setManufacturerError(true);
-      return;
-    }
+    const quantity = parseQuantity(form.quantity);
+    const durationValid = DURATIONS.some(([value]) => value === form.required_duration);
+    const budget = parseInt(digitsOnly(form.budget) || "0", 10);
     const nextErrors = {
-      quantity: data.quantity.value < 1,
-      required_duration: !data.required_duration,
-      manufacturing_location: !data.manufacturing_location,
-      budget: data.budget.amount < 1,
-      timeline: !data.timeline,
+      quantity: quantity.error !== null,
+      required_duration: !durationValid,
+      manufacturing_location: !form.manufacturing_location.trim(),
+      budget: budget < 1,
+      timeline: !form.timeline,
     };
+    setQuantityError(quantity.error ?? "");
+    setDurationError(durationValid ? "" : DURATION_REQUIRED);
     setErrors(nextErrors);
+    const data = manufacturer ? payload("submitted") : null;
+    if (!data) setManufacturerError(true);
     const first = (
       ["quantity", "required_duration", "manufacturing_location", "budget", "timeline"] as const
     ).find((key) => nextErrors[key]);
@@ -237,6 +282,7 @@ function RequestForm({
       document.getElementById(id)?.focus();
       return;
     }
+    if (!data) return;
     setSending(true);
     try {
       // POST /visionary/requests: stored in the database; the manufacturer sees it in its
@@ -302,7 +348,7 @@ function RequestForm({
         <div className="layout">
           <form className="card" noValidate onSubmit={submit}>
             <div className="row">
-              <div className={`field${errors.quantity ? " error" : ""}`}>
+              <div className={`field${quantityError ? " error" : ""}`}>
                 <label htmlFor="mr-quantity">Quantity</label>
                 <p className="hint">Number of units you need.</p>
                 <div className="affix suffix">
@@ -315,14 +361,20 @@ function RequestForm({
                     value={form.quantity}
                     onChange={(event) => {
                       const caretFromEnd = event.target.value.length - (event.target.selectionStart ?? 0);
-                      setNumeric("quantity", event.target.value, caretFromEnd);
+                      setQuantity(event.target.value, caretFromEnd);
                     }}
+                    aria-invalid={Boolean(quantityError)}
+                    aria-describedby={quantityError ? "mr-quantity-error" : undefined}
                   />
                   <span className="sym">units</span>
                 </div>
-                <p className="err">Enter a quantity greater than 0.</p>
+                {quantityError ? (
+                  <p className="err" id="mr-quantity-error" role="alert">
+                    {quantityError}
+                  </p>
+                ) : null}
               </div>
-              <div className={`field${errors.required_duration ? " error" : ""}`}>
+              <div className={`field${durationError ? " error" : ""}`}>
                 <label htmlFor="mr-required_duration">Required duration</label>
                 <p className="hint">How long you need the machine for.</p>
                 <select
@@ -334,6 +386,7 @@ function RequestForm({
                     const duration = event.target.value;
                     setForm((current) => ({ ...current, required_duration: duration }));
                     setErrors((current) => ({ ...current, required_duration: false }));
+                    setDurationError("");
                     // Saved on the project right away: survives Choose Manufacturer and a refresh.
                     setVisionaryDuration(duration);
                     visionaryApi.saveRequiredDuration(duration).catch((error: unknown) =>
@@ -348,7 +401,11 @@ function RequestForm({
                     </option>
                   ))}
                 </select>
-                <p className="err">Please select a duration.</p>
+                {durationError ? (
+                  <p className="err" id="mr-required_duration-error" role="alert">
+                    {durationError}
+                  </p>
+                ) : null}
               </div>
             </div>
             <div className="row">
@@ -437,11 +494,16 @@ function RequestForm({
                 type="button"
                 className="btn btn-ghost"
                 onClick={() => {
+                  // Only the quantity is required to save; an invalid one is reported, not saved.
+                  const quantity = parseQuantity(form.quantity);
+                  setQuantityError(quantity.error ?? "");
                   const draft = payload("draft");
-                  if (!manufacturer || !draft) {
-                    setManufacturerError(true);
+                  if (!manufacturer || !draft) setManufacturerError(true);
+                  if (quantity.error !== null) {
+                    document.getElementById("mr-quantity")?.focus();
                     return;
                   }
+                  if (!manufacturer || !draft) return;
                   // PUT /visionary/manufacturers/{id}/draft
                   const { manufacturer_id: id, ...fields } = requestInput(draft);
                   visionaryApi.saveDraft(id, fields).then(
@@ -471,9 +533,9 @@ function RequestForm({
                     {manufacturer ? label : "No manufacturer selected"}
                   </dd>
                 </div>
-                <div hidden={!digitsOnly(form.quantity)}>
+                <div hidden={parseQuantity(form.quantity).value === null}>
                   <dt>Quantity</dt>
-                  <dd>{Number(digitsOnly(form.quantity) || 0).toLocaleString("en-IN")} units</dd>
+                  <dd>{(parseQuantity(form.quantity).value ?? 0).toLocaleString("en-IN")} units</dd>
                 </div>
                 <div hidden={!digitsOnly(form.budget)}>
                   <dt>Budget</dt>
