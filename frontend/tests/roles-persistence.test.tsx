@@ -120,7 +120,8 @@ describe("post-login destination by saved roles", () => {
     ["Manufacturer + Visionary, details not saved", ["visionary", "manufacturer"], false, "/manufacturer/account"],
     ["Manufacturer only", ["manufacturer"], true, "/manufacturer/dashboard"],
     ["Visionary only (no Manufacturer account needed)", ["visionary"], false, "/visionaries/flow"],
-    ["another role", ["vendor"], false, "/onboarding/organization"],
+    ["a role in pilot (Vendor) → its pilot page", ["vendor"], false, "/vendor/dashboard"],
+    ["Manufacturer + Visionary + Vendor → choose on the workspace page", ["manufacturer", "visionary", "vendor"], true, "/app"],
     ["new account without roles", [], false, "/onboarding/roles"],
   ])("%s", (_label, roles, accountExists, expected) => {
     expect(destinationForIdentity(normalizeIdentity({ roles, manufacturerAccountExists: accountExists }))).toBe(

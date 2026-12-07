@@ -341,7 +341,7 @@ describe("Visionary stage and AI guide flow", () => {
     expect(screen.getByText("Laser Cutting")).toBeInTheDocument();
 
     expect(
-      screen.getByPlaceholderText("Search by name, product or machine"),
+      screen.getByPlaceholderText("Search by name, city, or company..."),
     ).toBeInTheDocument();
 
     expect(screen.queryByLabelText("Location")).not.toBeInTheDocument();

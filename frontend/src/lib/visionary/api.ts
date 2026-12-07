@@ -34,6 +34,8 @@ export type ManufacturerMatches = {
   listings: (ManufacturerRecord & { listing: true })[];
   /** All listings for this city (and search), for "Show more". */
   listingsTotal: number;
+  /** Visibility rule that produced the list: "testing" = the temporary show-unverified switch is on. */
+  mode?: "verified" | "testing";
 };
 
 // ---------------------------------------------------------------- AI assistant (optional)

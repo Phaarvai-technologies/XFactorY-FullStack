@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { FlowHeader } from "@/components/visionary/FlowChrome";
 import { errorMessage, useVisionaryApi } from "@/lib/visionary/api";
 import type { VisionarySlide } from "@/lib/visionary/paths";
@@ -295,6 +295,7 @@ function ProjectCard({
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const pending = useRef(false);
   const [fields, setFields] = useState<EditFields>(() => editFrom(project));
   const needs = project.requirements;
   const title = project.project || "Untitled project";
@@ -309,7 +310,7 @@ function ProjectCard({
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (saving) return;
+    if (pending.current) return;
     const name = fields.project.trim();
     if (!name) {
       onToast("Give the project a name.");
@@ -319,6 +320,7 @@ function ProjectCard({
       onToast("Save the project from Add Project before editing it here.");
       return;
     }
+    pending.current = true;
     setSaving(true);
     try {
       const data = await visionaryApi.updateProject(project.id, {
@@ -338,6 +340,7 @@ function ProjectCard({
     } catch (error) {
       onToast(errorMessage(error, "Couldn’t save this project. Please try again."));
     } finally {
+      pending.current = false;
       setSaving(false);
     }
   }

@@ -99,6 +99,73 @@ describe.each(["", "/xfactory"])("proxy registration gate (base path '%s')", (ba
     expect(res?.headers.get("set-cookie") ?? null).toBeNull();
   });
 
+  it("role pages: Explore pages are public; pilot portals and the workspace page need sign-in", async () => {
+    const proxy = await loadProxy(base);
+    const pilotPortals = [
+      "/vendor/dashboard",
+      "/logistics-provider/dashboard",
+      "/labour-supplier/dashboard",
+      "/legal-services/dashboard",
+      "/investor/dashboard",
+      "/market-lead/dashboard",
+    ];
+    for (const path of ["/explore/vendor", "/explore/legal-auditor", ...pilotPortals, "/app"]) {
+      await proxy(request(path, base), {} as never);
+    }
+    expect(serverAuth.protected).toEqual([...pilotPortals, "/app"]);
+
+    // Already signed in and registered: served, not sent to sign-in again.
+    serverAuth.userId = "user_r";
+    const res = (await proxy(request("/vendor/dashboard", base), {} as never)) as Response;
+    expect(res.headers.get("location")).toBeNull();
+  });
+
+  const LEGAL_PAGES = ["/privacy-policy", "/terms", "/help", "/contact"];
+
+  it("legal and support pages open signed out, with no sign-in redirect, also on refresh", async () => {
+    const proxy = await loadProxy(base);
+    for (const path of LEGAL_PAGES) {
+      for (let load = 0; load < 2; load++) {
+        const res = await proxy(request(path, base), {} as never);
+        expect(res?.headers.get("location") ?? null, path).toBeNull();
+      }
+    }
+    expect(serverAuth.protected).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
+  it("legal and support pages open signed in, even before XfactorY sign-up is finished", async () => {
+    const proxy = await loadProxy(base);
+    serverAuth.userId = "user_x";
+    for (const state of ["registered", "unregistered"] as const) {
+      answer = state;
+      for (const path of LEGAL_PAGES) {
+        const res = await proxy(request(path, base), {} as never);
+        expect(res?.headers.get("location") ?? null, `${state} ${path}`).toBeNull();
+      }
+    }
+    expect(serverAuth.protected).toEqual([]);
+  });
+
+  it("only those exact pages are public: dashboards and look-alike paths stay protected", async () => {
+    const proxy = await loadProxy(base);
+    const privatePaths = [
+      "/manufacturer/dashboard",
+      "/visionaries/flow",
+      "/vendor/dashboard",
+      "/app",
+      "/onboarding/roles",
+      "/notifications",
+      "/organization/verification",
+      "/terms/admin",
+      "/help-desk",
+      "/contact/x",
+      "/privacy-policy/../app",
+    ];
+    for (const path of privatePaths) await proxy(request(path, base), {} as never);
+    expect(serverAuth.protected).toEqual(privatePaths.map((p) => new URL(p, "http://x").pathname));
+  });
+
   it("signed-out visitors and public pages are unchanged", async () => {
     const proxy = await loadProxy(base);
     await proxy(request("/onboarding/roles", base), {} as never);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { FlowHeader, Progress } from "@/components/visionary/FlowChrome";
 import { errorMessage, useVisionaryApi } from "@/lib/visionary/api";
 import type { VisionarySlide } from "@/lib/visionary/paths";
@@ -63,6 +63,7 @@ export function StepNeeds({
   const [machineQuery, setMachineQuery] = useState("");
   const [errors, setErrors] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
+  const pending = useRef(false);
 
   const filteredMachines = MACHINES.filter((m) =>
     m.toLowerCase().includes(machineQuery.trim().toLowerCase()),
@@ -93,7 +94,7 @@ export function StepNeeds({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (saving) return;
+    if (pending.current) return;
     const data = payload();
     const nextErrors = {
       manufacturing_location: !data.manufacturing_location,
@@ -113,6 +114,7 @@ export function StepNeeds({
       }
       return;
     }
+    pending.current = true;
     setSaving(true);
     try {
       // The selected machines are saved with the other requirements (in the database).
@@ -121,6 +123,7 @@ export function StepNeeds({
     } catch (error) {
       onToast(errorMessage(error, "Couldn’t save your requirements. Please try again."));
     } finally {
+      pending.current = false;
       setSaving(false);
     }
   }

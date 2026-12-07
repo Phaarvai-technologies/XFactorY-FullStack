@@ -9,11 +9,14 @@ import {
   MANUFACTURER_DASHBOARD_PATH,
   MANUFACTURER_ROLE,
 } from "@/lib/auth/manufacturerAccess";
+import { isPilotRole, WORKSPACES_PATH } from "@/lib/roles/portals";
+import { SLOW_LOADING_MESSAGE, useSlowLoading } from "@/lib/useSlowLoading";
 import { visionaryHomeHref } from "@/lib/visionary/paths";
 
 export function FlowHeader() {
   const identity = useSavedIdentity();
   const manufacturer = identity?.roles.includes(MANUFACTURER_ROLE) ?? false;
+  const pilotRoles = identity?.roles.some(isPilotRole) ?? false;
 
   return (
     <header className="header">
@@ -22,13 +25,16 @@ export function FlowHeader() {
           <FactoryMark className="factory-mark" />
           <span>XfactorY</span>
         </Link>
-        {manufacturer ? (
+        {manufacturer || pilotRoles ? (
           <nav className="nav" aria-label="Your workspaces">
-            <Link
-              href={identity?.manufacturerAccountExists ? MANUFACTURER_DASHBOARD_PATH : MANUFACTURER_ACCOUNT_PATH}
-            >
-              Manufacturer Dashboard
-            </Link>
+            {manufacturer ? (
+              <Link
+                href={identity?.manufacturerAccountExists ? MANUFACTURER_DASHBOARD_PATH : MANUFACTURER_ACCOUNT_PATH}
+              >
+                Manufacturer Dashboard
+              </Link>
+            ) : null}
+            {pilotRoles ? <Link href={WORKSPACES_PATH}>All my roles</Link> : null}
           </nav>
         ) : null}
       </div>
@@ -63,6 +69,43 @@ export function VisionaryToast({ message, shown }: { message: string; shown: boo
   return (
     <div className={`toast${shown ? " show" : ""}`} role="status" aria-live="polite">
       {message}
+    </div>
+  );
+}
+
+/** Placeholder bars (shimmer) while content loads. */
+export function Bone({ size }: { size?: "lg" | "md" | "sm" | "field" }) {
+  return <span className={`sk${size ? ` ${size}` : ""}`} aria-hidden="true" />;
+}
+
+export function SlowLoadingNote({ active }: { active: boolean }) {
+  const slow = useSlowLoading(active);
+  return slow ? (
+    <p className="slow-note" role="status">
+      {SLOW_LOADING_MESSAGE}
+    </p>
+  ) : null;
+}
+
+/**
+ * Shown while the flow loads the Visionary's saved data (GET /visionary/me) instead of a blank
+ * page: the header, a page-shaped skeleton and, if it takes long, why.
+ */
+export function VisionaryLoading({ label = "Loading your project…" }: { label?: string }) {
+  return (
+    <div className="view active" id="v-load" aria-busy="true">
+      <FlowHeader />
+      <main>
+        <div className="sk-card" role="status" aria-live="polite">
+          <span className="sr-only">{label}</span>
+          <Bone size="lg" />
+          <Bone size="md" />
+          <Bone size="field" />
+          <Bone size="field" />
+          <Bone size="sm" />
+        </div>
+        <SlowLoadingNote active />
+      </main>
     </div>
   );
 }

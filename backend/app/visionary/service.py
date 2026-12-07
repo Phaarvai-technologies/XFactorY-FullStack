@@ -84,6 +84,14 @@ def match_key(value) -> str:
     return re.sub(r"[\s,./()_-]+", " ", str(value or "").lower()).strip()
 
 
+def rank_matches(records: list[dict]) -> list[dict]:
+    """"Best Match" order: more of the required machines first; equal scores by company name
+    (case-insensitive), then id. A total order computed here, so the ranking never depends on the
+    database's collation or on the order rows happened to arrive in."""
+    return sorted(records, key=lambda r: (-len(r.get("matchedMachines") or []),
+                                          str(r.get("name") or "").casefold(), str(r.get("id") or "")))
+
+
 # Requirements the database cannot evaluate: shown to the Visionary, never used to filter.
 NOT_COMPARED = {
     "quantity": "Manufacturers record a monthly production capacity but no minimum or maximum order size, "
@@ -385,9 +393,12 @@ class VisionaryService:
         them with). Without saved requirements nothing is listed (never an unfiltered list)."""
         async def load():
             requirements = self._requirements_view(await self.repo.project(actor.user_id))
+            # Which visibility rule produced the list (the TEMPORARY testing switch changes the set of
+            # manufacturers that can match), so two result sets can be compared like for like.
+            mode = "testing" if self.settings.visionary_show_unverified_manufacturers else "verified"
             if not requirements:
                 return {"requirements": None, "applied": [], "notCompared": [], "manufacturers": [],
-                        "listings": [], "listingsTotal": 0}
+                        "listings": [], "listingsTotal": 0, "mode": mode}
             wanted = {match_key(m): m for m in requirements["machines"] if match_key(m)}
             location = match_key(requirements["manufacturing_location"])
             testing = self.settings.visionary_show_unverified_manufacturers
@@ -408,7 +419,7 @@ class VisionaryService:
                     approval, completeness = statuses.get(org["id"], (None, 0))
                     record["testingNote"] = _testing_note(org, approval, completeness)
                 records.append(record)
-            records.sort(key=lambda r: -len(r["matchedMachines"]))  # stable: name order otherwise
+            records = rank_matches(records)
             applied = (["location"] if location else []) + (["machines"] if wanted else [])
             given = {"quantity": requirements["quantity"]["value"], "budget": requirements["budget"]["amount"],
                      "timeline": requirements["timeline"]}
@@ -422,15 +433,21 @@ class VisionaryService:
             return {"requirements": requirements, "applied": applied,
                     "notCompared": [{"field": f, "reason": NOT_COMPARED[f]} for f in ("quantity", "budget", "timeline")
                                     if given[f]],
-                    "manufacturers": records, "listings": listings, "listingsTotal": listings_total}
+                    "manufacturers": records, "listings": listings, "listingsTotal": listings_total,
+                    "mode": mode}
         return await self._run(load())
 
-    async def _manufacturer(self, manufacturer_id: str) -> tuple[dict, list, list, dict | None]:
+    async def _manufacturer_org(self, manufacturer_id: str) -> dict:
+        """The manufacturer's organization row, under the same visibility rule as everywhere else
+        (404 otherwise). Enough for drafts, which need no machines, certificates or availability."""
         org_id = _uuid(manufacturer_id)
         orgs = await self.repo.manufacturers(str(org_id)) if org_id else []
         if not orgs:
             raise LookupError("Manufacturer not found")
-        org = orgs[0]
+        return orgs[0]
+
+    async def _manufacturer(self, manufacturer_id: str) -> tuple[dict, list, list, dict | None]:
+        org = await self._manufacturer_org(manufacturer_id)
         machines, certs, availability = self._group(await self.repo.manufacturer_details([org["id"]]))
         return org, machines.get(org["id"], []), certs.get(org["id"], []), availability.get(org["id"])
 
@@ -481,28 +498,31 @@ class VisionaryService:
         await self._run(self.repo.cancel_request(actor.user_id, request_id))
         return await self.overview(actor)
 
+    @staticmethod
+    def _draft_view(org_id, row: dict | None) -> dict | None:
+        if not row:
+            return None
+        return {"manufacturer_id": str(org_id), "machine": row["machine_name"] or "",
+                "quantity": {"value": row["quantity"] or 0, "unit": "units"},
+                "required_duration": row["required_duration"] or "",
+                "manufacturing_location": row["manufacturing_location"] or "",
+                "budget": {"amount": _int(row["budget_amount"]), "currency": "INR"},
+                "timeline": row["timeline"] or "",
+                "additional_requirements": row["additional_requirements"] or "",
+                "status": "draft"}
+
     async def draft(self, actor: ActorContext, manufacturer_id: str) -> dict | None:
         async def load():
-            org, *_ = await self._manufacturer(manufacturer_id)
-            row = await self.repo.draft(actor.user_id, org["id"])
-            if not row:
-                return None
-            return {"manufacturer_id": str(org["id"]), "machine": row["machine_name"] or "",
-                    "quantity": {"value": row["quantity"] or 0, "unit": "units"},
-                    "required_duration": row["required_duration"] or "",
-                    "manufacturing_location": row["manufacturing_location"] or "",
-                    "budget": {"amount": _int(row["budget_amount"]), "currency": "INR"},
-                    "timeline": row["timeline"] or "",
-                    "additional_requirements": row["additional_requirements"] or "",
-                    "status": "draft"}
+            org = await self._manufacturer_org(manufacturer_id)
+            return self._draft_view(org["id"], await self.repo.draft(actor.user_id, org["id"]))
         return await self._run(load())
 
     async def save_draft(self, actor: ActorContext, manufacturer_id: str, data: dict) -> dict | None:
         async def save():
-            org, *_ = await self._manufacturer(manufacturer_id)
+            org = await self._manufacturer_org(manufacturer_id)
             await self.repo.save_draft(actor.user_id, org["id"], data)
-        await self._run(save())
-        return await self.draft(actor, manufacturer_id)
+            return self._draft_view(org["id"], await self.repo.draft(actor.user_id, org["id"]))
+        return await self._run(save())
 
     async def create_request(self, actor: ActorContext, data: dict) -> dict:
         async def create():

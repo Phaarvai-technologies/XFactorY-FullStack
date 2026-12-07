@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FlowHeader } from "@/components/visionary/FlowChrome";
+import { FlowHeader, SlowLoadingNote } from "@/components/visionary/FlowChrome";
 import { useVisionaryApi, type ManufacturerMatches } from "@/lib/visionary/api";
 import type { VisionarySlide } from "@/lib/visionary/paths";
 import {
@@ -25,6 +25,50 @@ function requirementChips(requirements: VisionaryRequirements | null | undefined
 }
 
 export const SELECT_MANUFACTURER_FIRST = "Please select a manufacturer before continuing.";
+export const SEARCH_PLACEHOLDER = "Search by name, city, or company...";
+
+export type SortOrder = "best" | "name";
+export const SORT_OPTIONS: { value: SortOrder; label: string }[] = [
+  { value: "best", label: "Best Match" },
+  { value: "name", label: "Name (A–Z)" },
+];
+
+const byName = (a: ManufacturerRecord, b: ManufacturerRecord) =>
+  a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || a.id.localeCompare(b.id);
+
+/**
+ * The cards in display order. "Best Match" keeps the server's ranking (more required machines
+ * first, then name, then id); "Name" sorts by company name. Verified manufacturers always come
+ * before the not-yet-verified listings. Never mutates its input.
+ */
+export function orderManufacturers(items: ManufacturerRecord[], sort: SortOrder): ManufacturerRecord[] {
+  const verified = items.filter((item) => !item.listing);
+  const listings = items.filter((item) => item.listing);
+  if (sort === "name") return [...verified.sort(byName), ...listings.sort(byName)];
+  return [...verified, ...listings];
+}
+
+/** Search across company name, city / location, machines and products (case-insensitive). */
+export function matchesSearch(item: ManufacturerRecord, query: string): boolean {
+  const text = query.trim().toLowerCase();
+  if (!text) return true;
+  return [item.name, item.location, ...item.machines, ...item.products]
+    .join(" ")
+    .toLowerCase()
+    .includes(text);
+}
+
+/** Appends a page of listings, skipping any company already shown (no duplicates across pages). */
+export function appendUnique(current: ManufacturerRecord[], next: ManufacturerRecord[]): ManufacturerRecord[] {
+  const seen = new Set(current.map((item) => item.id));
+  const added: ManufacturerRecord[] = [];
+  for (const item of next) {
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    added.push(item);
+  }
+  return [...current, ...added];
+}
 
 const FIELD_LABELS: Record<string, string> = { quantity: "quantity", budget: "budget", timeline: "timeline" };
 
@@ -67,6 +111,7 @@ export function ManufacturerResults({
   const [profileId, setProfileId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [continueError, setContinueError] = useState(false);
+  const [sort, setSort] = useState<SortOrder>("best");
   const saved = getVisionaryData().requirements;
   const visionaryApi = useVisionaryApi();
   /** Which saved requirements the answer belongs to; an answer for other requirements is never shown. */
@@ -87,7 +132,7 @@ export function ManufacturerResults({
   const [more, setMore] = useState<{ answer: object; items: ManufacturerRecord[] } | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const extra = more && current && more.answer === current ? more.items : [];
-  const listings: ManufacturerRecord[] = [...(result?.listings ?? []), ...extra];
+  const listings: ManufacturerRecord[] = appendUnique(result?.listings ?? [], extra);
   const verifiedMatches: ManufacturerRecord[] = result?.manufacturers ?? [];
   const manufacturers: ManufacturerRecord[] = [...verifiedMatches, ...listings];
   const listingsTotal = result?.listingsTotal ?? 0;
@@ -138,7 +183,7 @@ export function ManufacturerResults({
     setLoadingMore(true);
     visionaryApi.matches(searchKey, listings.length).then(
       (next) => {
-        setMore((prev) => ({ answer: owner, items: [...(prev && prev.answer === owner ? prev.items : []), ...next.listings] }));
+        setMore((prev) => ({ answer: owner, items: appendUnique(prev && prev.answer === owner ? prev.items : [], next.listings) }));
         setLoadingMore(false);
       },
       () => setLoadingMore(false),
@@ -156,12 +201,8 @@ export function ManufacturerResults({
          : ""].filter(Boolean).join(" ")
     : "";
 
-  // Search: within the matching manufacturers, by company name, product or machine.
-  const visible = manufacturers.filter((item) => {
-    const text = query.trim().toLowerCase();
-    if (!text) return true;
-    return [item.name, ...item.machines, ...item.products].join(" ").toLowerCase().includes(text);
-  });
+  // Search within the matching manufacturers, then the chosen order.
+  const visible = orderManufacturers(manufacturers.filter((item) => matchesSearch(item, query)), sort);
 
   const filtersActive = Boolean(query.trim());
   // Verified matches on this page + every listing the server found (listings are paged).
@@ -189,7 +230,7 @@ export function ManufacturerResults({
         {note ? <p className="lead">{note}</p> : null}
 
         {profileId ? null : (
-        <section className="filters search-only" aria-label="Filters">
+        <section className="filters search-only with-sort" aria-label="Filters">
           <div className="f sw-wrap">
             <label htmlFor="mf-q">Search</label>
             <div className="sw">
@@ -200,12 +241,22 @@ export function ManufacturerResults({
               <input
                 type="text"
                 id="mf-q"
-                placeholder="Search by name, product or machine"
+                placeholder={SEARCH_PLACEHOLDER}
                 autoComplete="off"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />
             </div>
+          </div>
+          <div className="f sort">
+            <label htmlFor="mf-sort">Sort by</label>
+            <select id="mf-sort" value={sort} onChange={(event) => setSort(event.target.value as SortOrder)}>
+              {SORT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
           </div>
         </section>
         )}
@@ -243,6 +294,9 @@ export function ManufacturerResults({
               <SkeletonCard />
               <SkeletonCard />
               <SkeletonCard />
+              <span className="sr-only" role="status">
+                Loading manufacturers…
+              </span>
             </>
           ) : status === "error" ? (
             <div className="empty">
@@ -277,6 +331,7 @@ export function ManufacturerResults({
           )}
         </section>
         )}
+        {profileId ? null : <SlowLoadingNote active={status === "loading"} />}
         {!profileId && status === "ready" && query.trim() === searchKey && listings.length < listingsTotal ? (
           <div className="bar">
             <span />

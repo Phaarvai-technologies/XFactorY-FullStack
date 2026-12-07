@@ -19,6 +19,15 @@ const isPublicRoute = createRouteMatcher([
   "/admin(.*)",
   // Public Visionary overview. The Visionary flow (/visionaries/flow) stays behind sign-in.
   "/visionaries",
+  // Public pages about each role (pilot roles: Currently in Pilot). Their signed-in portals
+  // (/vendor/dashboard, …) stay behind sign-in like /manufacturer/dashboard.
+  "/explore(.*)",
+  // Legal and support pages: readable before sign-up (Create Account links to Terms and
+  // Privacy Policy). Exact paths only.
+  "/privacy-policy",
+  "/terms",
+  "/help",
+  "/contact",
   "/api/ai-relay",
 ]);
 

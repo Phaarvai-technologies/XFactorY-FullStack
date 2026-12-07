@@ -92,13 +92,13 @@ describe("Find a Manufacturer", () => {
     expect(screen.getByText(/Add your manufacturing requirements/)).toBeInTheDocument();
   });
 
-  it("search narrows the matches by company name, product or machine (not location / category)", async () => {
+  it("search narrows the matches by company name, city, product or machine", async () => {
     matches.mockResolvedValue(answer([
       card("a", "Alpha CNC", { products: ["Gears"], machines: ["CNC Machining"] }),
-      card("b", "Beta Plastics", { products: ["Bottle caps"], machines: ["Injection Moulding"], matchedMachines: ["Injection Moulding"] }),
+      card("b", "Beta Plastics", { products: ["Bottle caps"], machines: ["Injection Moulding"], matchedMachines: ["Injection Moulding"], location: "Hosur, Tamil Nadu" }),
     ]));
     await act(async () => { page(); });
-    const search = screen.getByPlaceholderText("Search by name, product or machine");
+    const search = screen.getByPlaceholderText("Search by name, city, or company...");
     const names = () => Array.from(document.querySelectorAll("article.mcard h3")).map((h) => h.textContent);
     fireEvent.change(search, { target: { value: "beta" } });
     expect(names()).toEqual(["Beta Plastics"]);
@@ -106,7 +106,9 @@ describe("Find a Manufacturer", () => {
     expect(names()).toEqual(["Alpha CNC"]);
     fireEvent.change(search, { target: { value: "injection" } });
     expect(names()).toEqual(["Beta Plastics"]);
-    fireEvent.change(search, { target: { value: "tamil nadu" } }); // location is not a search field
+    fireEvent.change(search, { target: { value: "hosur" } }); // city
+    expect(names()).toEqual(["Beta Plastics"]);
+    fireEvent.change(search, { target: { value: "no such company" } });
     expect(names()).toEqual([]);
     expect(screen.getByText("No matching manufacturers found")).toBeInTheDocument();
     expect(screen.getByText("Try changing your search.")).toBeInTheDocument();
@@ -192,7 +194,7 @@ describe("Not-yet-verified listings (imported companies)", () => {
     try {
       matches.mockResolvedValue(answer([], REQ, [listing("l1", "ASHLEY ALTEAMS INDIA LIMITED")], 1));
       await act(async () => { page(); });
-      fireEvent.change(screen.getByPlaceholderText("Search by name, product or machine"), { target: { value: "ashley" } });
+      fireEvent.change(screen.getByPlaceholderText("Search by name, city, or company..."), { target: { value: "ashley" } });
       await act(async () => { vi.advanceTimersByTime(350); });
       await waitFor(() => expect(matches).toHaveBeenLastCalledWith("ashley", 0));
       await waitFor(() => expect(screen.getByText("ASHLEY ALTEAMS INDIA LIMITED")).toBeInTheDocument());

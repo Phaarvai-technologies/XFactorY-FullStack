@@ -965,6 +965,8 @@ h1.headline {
   right: -40px;
   bottom: -40px;
   opacity: 0.5;
+  /* Decoration drawn over the panel's bottom corner: clicks reach the links below it. */
+  pointer-events: none;
 }
 
 .auth-wrap {
@@ -1269,6 +1271,33 @@ h1.headline {
   margin: 2px 0 20px;
 }
 
+/* Terms / Privacy Policy links on the sign-in and sign-up screens (components/auth/LegalLinks). */
+.legal-link {
+  color: var(--blue-deep);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.legal-link:hover {
+  color: var(--blue-bright);
+}
+
+.legal-link:focus-visible {
+  outline: 2px solid var(--blue-bright);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.auth-brand-foot .legal-link {
+  color: #d5e0f5;
+  font-weight: 500;
+}
+
+.auth-brand-foot .legal-link:hover {
+  color: #ffffff;
+}
+
 .permission-note {
   display: flex;
   gap: 8px;
@@ -1478,6 +1507,108 @@ h1.headline {
 .role-status {
   font-size: 14px;
   color: var(--ink-soft);
+}
+
+/* ---------- role portals: Currently in Pilot page and workspace list ---------- */
+.pilot-portal-card {
+  max-width: 760px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  padding: 40px 40px 36px;
+}
+
+.pilot-portal-status {
+  margin-bottom: 20px;
+}
+
+.pilot-portal-card h1 {
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--navy);
+  margin: 0 0 16px;
+}
+
+.app-shell .pilot-portal-card p + p {
+  margin-top: 12px;
+}
+
+.pilot-portal-card .role-actions {
+  margin-top: 28px;
+}
+
+.role-portal-others {
+  max-width: 760px;
+  margin-top: 40px;
+}
+
+.role-portal-others h2 {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--navy);
+  margin: 0 0 14px;
+}
+
+.role-portal-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+  max-width: 760px;
+}
+
+.role-portal-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  padding: 18px 22px;
+}
+
+.role-portal-item h3 {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--navy);
+  margin: 0 0 6px;
+}
+
+.role-portal-status {
+  display: inline-block;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--blue-pale);
+  color: var(--blue-deep);
+}
+
+.role-portal-status.pilot {
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+
+@media (max-width: 640px) {
+  .pilot-portal-card {
+    padding: 28px 20px 24px;
+  }
+  .pilot-portal-card h1 {
+    font-size: 26px;
+  }
+  .pilot-portal-card .role-actions .btn {
+    width: 100%;
+  }
+  .role-portal-item {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 
 /* ---------- responsive ---------- */

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LegalVersions } from "@/components/auth/LegalLinks";
 import { FactoryMark } from "@/components/layout/Logo";
 
 export function AuthBrandPanel() {
@@ -19,7 +20,7 @@ export function AuthBrandPanel() {
         </h2>
       </div>
 
-      <div className="auth-brand-foot">Terms v1.2 · Privacy Policy v1.4</div>
+      <LegalVersions className="auth-brand-foot" />
 
       <svg
         className="auth-brand-diagram"

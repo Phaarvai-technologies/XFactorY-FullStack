@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { FlowHeader, Progress } from "@/components/visionary/FlowChrome";
 import { errorMessage, useVisionaryApi } from "@/lib/visionary/api";
 import { visionaryHomeHref, type VisionarySlide } from "@/lib/visionary/paths";
@@ -31,6 +31,7 @@ export function StepProfile({
   }));
   const [errors, setErrors] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
+  const pending = useRef(false);
 
   function update(key: keyof VisionaryProfile, value: string) {
     setProfile((current) => ({ ...current, [key]: value }));
@@ -50,7 +51,7 @@ export function StepProfile({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (saving) return;
+    if (pending.current) return;
     const nextErrors = {
       name: !profile.name.trim(),
       role: !profile.role.trim(),
@@ -62,6 +63,7 @@ export function StepProfile({
       document.getElementById(first)?.focus();
       return;
     }
+    pending.current = true;
     setSaving(true);
     try {
       await save();
@@ -69,6 +71,7 @@ export function StepProfile({
     } catch (error) {
       onToast(errorMessage(error, "Couldn’t save your details. Please try again."));
     } finally {
+      pending.current = false;
       setSaving(false);
     }
   }

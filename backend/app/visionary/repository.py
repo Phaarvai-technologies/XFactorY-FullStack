@@ -17,12 +17,14 @@ from app.core import eligibility
 # drafts) only when the central eligibility rule allows it (app/core/eligibility.py: admin
 # approval AND a 100% complete profile), while the organization is active, not archived by
 # an admin, real data (not a DEMO / TEST record), and its owner's account is not suspended.
+# The owner row is picked with a full tie-break (user id last): two memberships created in the same
+# instant must not let the database pick a different "owner" (and visibility) from one call to the next.
 _DISCOVERABLE_BASE = """
     FROM organizations o
     JOIN LATERAL (
         SELECT u.status FROM memberships m JOIN users u ON u.id = m.user_id
         WHERE m.organization_id = o.id AND m.status = 'active'
-        ORDER BY (m.membership_role = 'owner') DESC, m.created_at LIMIT 1
+        ORDER BY (m.membership_role = 'owner') DESC, m.created_at, m.user_id LIMIT 1
     ) owner_user ON owner_user.status = 'active'
     LEFT JOIN organization_profiles op ON op.organization_id = o.id
     LEFT JOIN facilities f ON f.organization_id = o.id AND f.is_headquarters AND f.status <> 'suspended'
@@ -41,7 +43,7 @@ DISCOVERABLE_TESTING = """
     JOIN LATERAL (
         SELECT u.status FROM memberships m JOIN users u ON u.id = m.user_id
         WHERE m.organization_id = o.id AND m.status = 'active'
-        ORDER BY (m.membership_role = 'owner') DESC, m.created_at LIMIT 1
+        ORDER BY (m.membership_role = 'owner') DESC, m.created_at, m.user_id LIMIT 1
     ) owner_user ON owner_user.status = 'active'
     LEFT JOIN organization_profiles op ON op.organization_id = o.id
     LEFT JOIN facilities f ON f.organization_id = o.id AND f.is_headquarters AND f.status <> 'suspended'
@@ -328,7 +330,7 @@ class VisionaryRepository:
         """Directory listings: companies brought in by the database import (REAL records) that are
         NOT visible as verified manufacturers yet (not claimed / approved / complete). Matched on
         the headquarters city only (same rule as matching_manufacturers): the import holds no
-        machines, prices or availability. Optional `q`: company name contains it. Read-only:
+        machines, prices or availability. Optional `q`: company name or city contains it. Read-only:
         requests are still only possible to verified manufacturers (see booking / DISCOVERABLE)."""
         where = f"""
             FROM organizations o
@@ -341,7 +343,7 @@ class VisionaryRepository:
               AND NOT (o.id = ANY(:verified))
               AND ({_KEY.format("f.city")} = :loc
                    OR {_KEY.format("concat_ws(' ', f.city, COALESCE(NULLIF(btrim(f.state_province), ''), f.country_name, op.country_name))")} = :loc)
-              AND (:q = '' OR o.display_name ILIKE :like ESCAPE '\\')
+              AND (:q = '' OR o.display_name ILIKE :like ESCAPE '\\' OR f.city ILIKE :like ESCAPE '\\')
         """
         # Companies that ARE visible as verified manufacturers (only approved ones can be: a short
         # list), so the listings can leave them out without evaluating the overview view per row.

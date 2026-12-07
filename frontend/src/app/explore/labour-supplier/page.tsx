@@ -1,8 +1,7 @@
-import { PilotRoleView, pilotRoleMetadata } from "@/components/explore/PilotRoleView";
-import { pilotRoleBySlug } from "@/lib/explore/pilotRoles";
+import { PilotPortal, pilotPortalMetadata } from "@/components/roles/PilotPortal";
 
-export const metadata = pilotRoleMetadata("labour-supplier");
+export const metadata = pilotPortalMetadata("labour_supplier");
 
 export default function LabourSupplierExplorePage() {
-  return <PilotRoleView role={pilotRoleBySlug("labour-supplier")!} />;
+  return <PilotPortal role="labour_supplier" />;
 }

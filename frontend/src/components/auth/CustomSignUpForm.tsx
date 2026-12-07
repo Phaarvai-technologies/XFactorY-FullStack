@@ -5,6 +5,7 @@ import { useSignIn, useSignUp } from "@clerk/nextjs/legacy";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { LegalLink, LegalVersions, PRIVACY_PATH, TERMS_PATH } from "@/components/auth/LegalLinks";
 import { parseClerkError } from "@/lib/auth/clerkErrors";
 import { activateRegisteredSession, endSession, tokenForCreatedSession, type ClerkLike } from "@/lib/auth/clerkSession";
 import {
@@ -843,7 +844,8 @@ export function CustomSignUpForm({
               }}
             />
             <label htmlFor="ca-consent">
-              I agree to the Terms of Service and Privacy Policy.
+              I agree to the <LegalLink href={TERMS_PATH}>Terms of Service</LegalLink> and{" "}
+              <LegalLink href={PRIVACY_PATH}>Privacy Policy</LegalLink>.
             </label>
           </div>
           <div className={`consent-error${fieldErrors.consent ? " show" : ""}`}>
@@ -854,7 +856,7 @@ export function CustomSignUpForm({
             </svg>
             {fieldErrors.consent}
           </div>
-          <div className="consent-versions">Terms v1.2 · Privacy Policy v1.4</div>
+          <LegalVersions className="consent-versions" />
 
           <div className="permission-note">
             <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">

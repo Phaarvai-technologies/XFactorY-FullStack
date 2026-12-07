@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { FlowHeader } from "@/components/visionary/FlowChrome";
+import { Bone, FlowHeader, SlowLoadingNote } from "@/components/visionary/FlowChrome";
 import { ApiError } from "@/lib/api";
 import { errorMessage, useVisionaryApi, type RequestDraft } from "@/lib/visionary/api";
 import type { VisionarySlide } from "@/lib/visionary/paths";
@@ -147,7 +147,7 @@ export function ManufacturingRequestForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [manufacturerId]);
 
-  if (!loaded) return null;
+  if (!loaded) return <RequestFormSkeleton onContinue={onContinue} />;
   return (
     <RequestForm
       manufacturer={loaded.manufacturer}
@@ -155,6 +155,56 @@ export function ManufacturingRequestForm({
       onContinue={onContinue}
       onToast={onToast}
     />
+  );
+}
+
+/** The request screen's layout while the manufacturer and the saved draft load (never a blank page). */
+function RequestFormSkeleton({ onContinue }: { onContinue: (slide: VisionarySlide) => void }) {
+  return (
+    <div className="view active" id="v-mr" aria-busy="true">
+      <FlowHeader />
+      <main>
+        <button type="button" className="back" onClick={() => onContinue("results")}>
+          ← Back to manufacturers
+        </button>
+        <h1>Create Manufacturing Request</h1>
+        <div className="context">
+          <div className="ctx">
+            <span className="ic" aria-hidden="true" />
+            <div style={{ flex: 1 }}>
+              <Bone size="sm" />
+              <Bone size="md" />
+            </div>
+          </div>
+          <div className="ctx">
+            <span className="ic" aria-hidden="true" />
+            <div style={{ flex: 1 }}>
+              <Bone size="sm" />
+              <Bone size="md" />
+            </div>
+          </div>
+        </div>
+        <div className="layout">
+          <div className="card" role="status" aria-live="polite">
+            <span className="sr-only">Loading the request form…</span>
+            <Bone size="sm" />
+            <Bone size="field" />
+            <Bone size="sm" />
+            <Bone size="field" />
+            <Bone size="sm" />
+            <Bone size="field" />
+          </div>
+          <aside className="side">
+            <div className="card summary">
+              <Bone size="md" />
+              <Bone />
+              <Bone />
+            </div>
+          </aside>
+        </div>
+        <SlowLoadingNote active />
+      </main>
+    </div>
   );
 }
 

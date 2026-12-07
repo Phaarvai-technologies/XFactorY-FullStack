@@ -4,14 +4,10 @@
  * Saved roles always come from the backend (GET /identity/me).
  */
 
-import {
-  MANUFACTURER_ACCOUNT_PATH,
-  MANUFACTURER_DASHBOARD_PATH,
-  MANUFACTURER_ROLE,
-} from "@/lib/auth/manufacturerAccess";
+import { MANUFACTURER_ROLE } from "@/lib/auth/manufacturerAccess";
 import { sortRolesInPersonaOrder } from "@/lib/auth/roles";
 import { backendFetch } from "@/lib/auth/registration";
-import { VISIONARY_FLOW_PATH } from "@/lib/visionary/paths";
+import { isPilotRole, portalPathFor, WORKSPACES_PATH } from "@/lib/roles/portals";
 import { isPersonaId, type PersonaId } from "@/types/personas";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
@@ -50,19 +46,21 @@ export function isGenericPostLoginPath(path: string): boolean {
 }
 
 /**
- * Working area for saved roles. Manufacturer needs its details form once; with both roles the
- * Manufacturer Dashboard opens first and links to the Visionary projects (and back).
+ * Working area for saved roles.
+ * - Only Manufacturer and/or Visionary: as before (Manufacturer first; its details form once;
+ *   the Manufacturer Dashboard and the Visionary projects link to each other).
+ * - A single role in pilot: that role's Currently in Pilot page.
+ * - Several roles including a pilot role: the workspace page, where the user picks which
+ *   role to open (no automatic Manufacturer Dashboard).
  */
 export function destinationForIdentity(identity: IdentitySummary): string {
   const roles = sortRolesInPersonaOrder(identity.roles);
   if (roles.length === 0) return "/onboarding/roles";
-  if (roles.includes(MANUFACTURER_ROLE)) {
-    return identity.manufacturerAccountExists
-      ? MANUFACTURER_DASHBOARD_PATH
-      : MANUFACTURER_ACCOUNT_PATH;
+  if (roles.some(isPilotRole)) {
+    return roles.length === 1 ? portalPathFor(roles[0], identity.manufacturerAccountExists) : WORKSPACES_PATH;
   }
-  if (roles.includes("visionary")) return VISIONARY_FLOW_PATH;
-  return "/onboarding/organization";
+  if (roles.includes(MANUFACTURER_ROLE)) return portalPathFor(MANUFACTURER_ROLE, identity.manufacturerAccountExists);
+  return portalPathFor("visionary", identity.manufacturerAccountExists);
 }
 
 type Fetch = typeof fetch;

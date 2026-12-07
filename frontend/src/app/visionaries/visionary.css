@@ -9,6 +9,29 @@
 .xy-visionary .toast.show{opacity:1;transform:translate(-50%,0)}
 .xy-visionary :focus-visible{outline:3px solid rgba(37,99,235,.45);outline-offset:3px}
 
+/* ===== LOADING: skeletons, slow-server note, busy buttons ===== */
+.xy-visionary .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.xy-visionary .sk{display:block;height:14px;border-radius:8px;margin-top:14px;
+  background:linear-gradient(90deg,#e8f0fe 25%,#f4f8ff 50%,#e8f0fe 75%);background-size:200% 100%;animation:xySkShimmer 1.2s linear infinite}
+.xy-visionary .sk.lg{height:28px;width:45%;margin-top:0}
+.xy-visionary .sk.md{width:70%}
+.xy-visionary .sk.sm{width:30%}
+.xy-visionary .sk.field{height:46px;border-radius:12px}
+@keyframes xySkShimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+.xy-visionary .slow-note{margin-top:16px;text-align:center;font-size:.92rem;color:#5b6b88}
+.xy-visionary #v-load{--line:#d6e2f7;font-family:var(--xy-jakarta),system-ui,-apple-system,"Segoe UI",sans-serif;color:#0f2347;
+  background:linear-gradient(180deg,#fff 0%,#f5f9ff 100%);min-height:100vh}
+.xy-visionary #v-load .header{background:#fff}
+.xy-visionary #v-load .header .wrap{max-width:1160px;margin:0 auto;padding:16px 24px;display:flex;align-items:center;justify-content:space-between}
+.xy-visionary #v-load main{max-width:880px;margin:0 auto;padding:48px 24px 64px}
+.xy-visionary .sk-card{background:#fff;border:1px solid var(--line,#d6e2f7);border-radius:22px;padding:34px;box-shadow:0 8px 30px rgba(29,95,224,.07)}
+/* A button whose save / navigation is in progress: visible right away, cannot be clicked again. */
+.xy-visionary .btn[aria-busy="true"]{position:relative;pointer-events:none;cursor:progress;opacity:.85}
+.xy-visionary .btn[aria-busy="true"]::after{content:"";display:inline-block;width:14px;height:14px;margin-left:10px;vertical-align:-2px;
+  border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:xySpin .7s linear infinite}
+@keyframes xySpin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.xy-visionary .sk{animation:none}.xy-visionary .btn[aria-busy="true"]::after{animation:none}}
+
 /* ===== PAGE 1: OVERVIEW ===== */
 .xy-visionary #v-ov{--bg:#f8fafc;--ink:#0f172a;--muted:#475569;--cm:#64748b;--blue:#2563eb;--bd:#1d4ed8;--badge:#dbe8fd;--border:#e5eaf2;
   font-family:var(--xy-inter),"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--ink);min-height:100vh}
@@ -373,6 +396,9 @@
 .xy-visionary #v-mf .filters.search-only .sw-wrap {
   width: 100%;
 }
+.xy-visionary #v-mf .filters.search-only.with-sort{display:grid;grid-template-columns:1fr minmax(180px,auto);gap:14px;align-items:end}
+.xy-visionary #v-mf .filters.search-only.with-sort .sort select{padding-top:13px;padding-bottom:13px;font-size:1rem}
+@media (max-width:640px){.xy-visionary #v-mf .filters.search-only.with-sort{grid-template-columns:1fr}}
 .xy-visionary #v-mf .filters.search-only .sw input {
   font-size: 1rem;
   padding: 13px 14px 13px 44px;

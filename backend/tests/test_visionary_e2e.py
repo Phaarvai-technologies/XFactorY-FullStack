@@ -312,7 +312,7 @@ async def test_find_a_manufacturer_matches_saved_requirements(client):
 
     # nothing saved yet: no list at all (never an unfiltered fallback)
     assert await find() == {"requirements": None, "applied": [], "notCompared": [], "manufacturers": [],
-                            "listings": [], "listingsTotal": 0}
+                            "listings": [], "listingsTotal": 0, "mode": "verified"}
 
     assert (await client.put("/visionary/project/idea", headers=v, json=IDEA)).status_code == 200
     screenshot = {**NEEDS, "budget": {"amount": 2000, "currency": "INR"}, "timeline": "immediately",
