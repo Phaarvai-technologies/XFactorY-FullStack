@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FlowHeader } from "@/components/visionary/FlowChrome";
 import { ApiError } from "@/lib/api";
 import { errorMessage, useVisionaryApi, type RequestDraft } from "@/lib/visionary/api";
@@ -70,6 +70,11 @@ function initialFields(draft: Partial<RequestDraft> | null): DraftFields {
 export const QUANTITY_REQUIRED = "Quantity is required.";
 export const QUANTITY_INVALID = "Quantity must be greater than 0.";
 export const DURATION_REQUIRED = "Please select the required duration.";
+// A request draft belongs to one manufacturer (the server keeps it per manufacturer), so
+// Save needs a selection; Send needs one anyway.
+export const NO_MANUFACTURER_SAVE =
+  "No manufacturer selected. Choose a manufacturer to save this request as a draft.";
+export const NO_MANUFACTURER_SEND = "Please select a manufacturer before creating the request.";
 const MAX_QUANTITY = 1_000_000_000; // same limit as the server
 
 /**
@@ -174,8 +179,12 @@ function RequestForm({
   // Messages for the two fields whose text depends on what is wrong with them.
   const [quantityError, setQuantityError] = useState("");
   const [durationError, setDurationError] = useState("");
-  const [manufacturerError, setManufacturerError] = useState(false);
+  // Why nothing was saved or sent when no manufacturer is selected (shown next to the heading).
+  const [manufacturerError, setManufacturerError] = useState("");
   const [sending, setSending] = useState(false);
+  const [saving, setSaving] = useState(false);
+  // Synchronous guards: a double click cannot start a second save or send before the first ends.
+  const busy = useRef({ send: false, save: false });
 
   function setQuantity(raw: string, caretFromEnd: number) {
     // Digits (and the commas this field adds) are formatted; anything else is kept exactly
@@ -249,7 +258,7 @@ function RequestForm({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (sending) return;
+    if (busy.current.send || busy.current.save) return;
     const quantity = parseQuantity(form.quantity);
     const durationValid = DURATIONS.some(([value]) => value === form.required_duration);
     const budget = parseInt(digitsOnly(form.budget) || "0", 10);
@@ -264,7 +273,8 @@ function RequestForm({
     setDurationError(durationValid ? "" : DURATION_REQUIRED);
     setErrors(nextErrors);
     const data = manufacturer ? payload("submitted") : null;
-    if (!data) setManufacturerError(true);
+    if (!data) setManufacturerError(NO_MANUFACTURER_SEND);
+    else setManufacturerError("");
     const first = (
       ["quantity", "required_duration", "manufacturing_location", "budget", "timeline"] as const
     ).find((key) => nextErrors[key]);
@@ -282,7 +292,11 @@ function RequestForm({
       document.getElementById(id)?.focus();
       return;
     }
-    if (!data) return;
+    if (!data) {
+      onToast(NO_MANUFACTURER_SEND);
+      return;
+    }
+    busy.current.send = true;
     setSending(true);
     try {
       // POST /visionary/requests: stored in the database; the manufacturer sees it in its
@@ -293,6 +307,7 @@ function RequestForm({
     } catch (error) {
       onToast(errorMessage(error, "Could not send the request. Please try again."));
     } finally {
+      busy.current.send = false;
       setSending(false);
     }
   }
@@ -342,7 +357,7 @@ function RequestForm({
         </div>
         {manufacturerError ? (
           <p className="need" role="alert">
-            Please select a manufacturer before creating the request.
+            {manufacturerError}
           </p>
         ) : null}
         <div className="layout">
@@ -497,20 +512,35 @@ function RequestForm({
                   // Only the quantity is required to save; an invalid one is reported, not saved.
                   const quantity = parseQuantity(form.quantity);
                   setQuantityError(quantity.error ?? "");
+                  if (busy.current.save || busy.current.send) return;
                   const draft = payload("draft");
-                  if (!manufacturer || !draft) setManufacturerError(true);
+                  if (!manufacturer || !draft) {
+                    // Drafts are kept per manufacturer: say what is missing, save nothing.
+                    setManufacturerError(NO_MANUFACTURER_SAVE);
+                    onToast(NO_MANUFACTURER_SAVE);
+                    return;
+                  }
+                  setManufacturerError("");
                   if (quantity.error !== null) {
                     document.getElementById("mr-quantity")?.focus();
                     return;
                   }
-                  if (!manufacturer || !draft) return;
-                  // PUT /visionary/manufacturers/{id}/draft
+                  // PUT /visionary/manufacturers/{id}/draft; "Saved." only once the server has saved it.
                   const { manufacturer_id: id, ...fields } = requestInput(draft);
-                  visionaryApi.saveDraft(id, fields).then(
-                    () => onToast("Saved."),
-                    (error: unknown) => onToast(errorMessage(error, "Could not save. Please try again.")),
-                  );
+                  busy.current.save = true;
+                  setSaving(true);
+                  visionaryApi
+                    .saveDraft(id, fields)
+                    .then(
+                      () => onToast("Saved."),
+                      (error: unknown) => onToast(errorMessage(error, "Could not save. Please try again.")),
+                    )
+                    .finally(() => {
+                      busy.current.save = false;
+                      setSaving(false);
+                    });
                 }}
+                aria-busy={saving}
               >
                 Save
               </button>
