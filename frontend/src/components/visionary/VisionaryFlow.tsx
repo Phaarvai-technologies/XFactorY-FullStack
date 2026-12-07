@@ -18,10 +18,12 @@ import {
   readSelectedManufacturerId,
   writeSelectedManufacturerId,
 } from "@/lib/visionary/storage";
+import { getVisionaryData } from "@/lib/visionary/store";
 
 const SLIDE_KEY = "xy-visionary-slide";
 
-function readSlide(): VisionarySlide {
+/** Slide asked for by the address or remembered by this tab; null when neither says. */
+function readSlide(): VisionarySlide | null {
   try {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
@@ -33,7 +35,14 @@ function readSlide(): VisionarySlide {
   } catch {
     // Ignore storage failures.
   }
-  return "step1";
+  return null;
+}
+
+/** A returning Visionary (saved projects or requests in the database) opens My Projects;
+ * a new one starts at step 1. */
+function initialSlide(): VisionarySlide {
+  const data = getVisionaryData();
+  return data.projects.length > 0 || data.requests.length > 0 ? "projects" : "step1";
 }
 
 function buildSlideUrl(targetSlide: VisionarySlide): string {
@@ -66,15 +75,19 @@ export function VisionaryFlow() {
   // refresh or a new sign-in continues with the same details.
   useEffect(() => {
     let cancelled = false;
+    let loaded = false;
     visionaryApi
       .load()
+      .then(() => {
+        loaded = true;
+      })
       .catch((error: unknown) => {
         if (!cancelled) showToast(errorMessage(error, "Couldn’t load your saved details. Please refresh."));
       })
       .finally(() => {
         if (cancelled) return;
         setManufacturerId(readSelectedManufacturerId());
-        setSlide(readSlide());
+        setSlide(readSlide() ?? (loaded ? initialSlide() : "step1"));
         setReady(true);
       });
     return () => {

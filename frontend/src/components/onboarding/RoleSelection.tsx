@@ -6,59 +6,52 @@ import { useEffect, useRef, useState } from "react";
 import { PersonaIcons } from "@/components/home/PersonaIcons";
 import { Button } from "@/components/ui/Button";
 import { api, ApiError } from "@/lib/api";
-import {
-  MANUFACTURER_ACCOUNT_PATH,
-  MANUFACTURER_DASHBOARD_PATH,
-  MANUFACTURER_ROLE,
-} from "@/lib/auth/manufacturerAccess";
-import {
-  readSelectedRoles,
-  sortRolesInPersonaOrder,
-  toggleRole,
-  writeSelectedRoles,
-} from "@/lib/auth/roles";
+import { primeSavedIdentity } from "@/lib/auth/identity";
+import { destinationForIdentity, normalizeIdentity } from "@/lib/auth/postLoginDestination";
+import { sortRolesInPersonaOrder, toggleRole } from "@/lib/auth/roles";
 import { PERSONAS, type PersonaId } from "@/types/personas";
 
-/** GET /identity/me and PUT /identity/me/roles (backend). */
-type IdentitySummary = { roles: PersonaId[]; manufacturerAccountExists: boolean };
+type LoadState = "loading" | "ready" | "error";
 
 function errorText(error: unknown, fallback: string): string {
   return error instanceof ApiError || error instanceof Error ? error.message : fallback;
 }
 
+/**
+ * Roles page. GET /identity/me fills the saved roles; PUT /identity/me/roles replaces them.
+ * Because the save replaces the whole set, nothing can be selected or saved until the saved
+ * roles have loaded: otherwise an account with Manufacturer + Visionary could save only the
+ * card clicked during loading and lose the other role in the database.
+ */
 export function RoleSelection() {
   const router = useRouter();
-  const { isLoaded, isSignedIn, getToken } = useAuth();
+  const { isLoaded, isSignedIn, userId, getToken } = useAuth();
   const [selected, setSelected] = useState<PersonaId[]>([]);
-  const [hydrated, setHydrated] = useState(false);
+  const [loadState, setLoadState] = useState<LoadState>("loading");
+  const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  // Clicks before GET /identity/me finishes must stick; a late response must not wipe them.
-  const editedRef = useRef(false);
+  // Only the newest load may apply its answer (a retry can overtake a slow earlier request).
+  const loadSeq = useRef(0);
+  const savingRef = useRef(false);
 
-  // Selected roles are stored in the database, so they are still there after
-  // signing out or closing the browser. localStorage is only a fallback.
   useEffect(() => {
     if (!isLoaded) return;
+    const seq = ++loadSeq.current;
     let cancelled = false;
 
     async function loadRoles() {
       try {
         const token = isSignedIn ? await getToken() : null;
-        if (!token) throw new Error("Please sign in to save your roles.");
-        const identity = await api<IdentitySummary>("/identity/me", token);
-        if (cancelled) return;
-        if (editedRef.current) return;
-        const roles = sortRolesInPersonaOrder(identity.roles);
-        setSelected(roles);
-        writeSelectedRoles(roles);
+        if (!token) throw new Error("Please sign in to see your saved roles.");
+        const identity = normalizeIdentity(await api<unknown>("/identity/me", token));
+        if (cancelled || seq !== loadSeq.current) return;
+        setSelected(identity.roles);
+        setLoadState("ready");
       } catch (caught) {
-        if (cancelled) return;
-        if (editedRef.current) return;
-        setSelected(readSelectedRoles());
+        if (cancelled || seq !== loadSeq.current) return;
+        setLoadState("error");
         setError(errorText(caught, "Couldn’t load your saved roles."));
-      } finally {
-        if (!cancelled) setHydrated(true);
       }
     }
 
@@ -66,38 +59,50 @@ export function RoleSelection() {
     return () => {
       cancelled = true;
     };
-  }, [getToken, isLoaded, isSignedIn]);
+  }, [getToken, isLoaded, isSignedIn, attempt]);
+
+  const ready = loadState === "ready";
+
+  function retryLoad() {
+    setLoadState("loading");
+    setError("");
+    setAttempt((current) => current + 1);
+  }
 
   function handleSelect(roleId: PersonaId) {
-    editedRef.current = true;
+    if (!ready || savingRef.current) return;
     setSelected((current) => toggleRole(current, roleId));
   }
 
   async function handleContinue() {
+    if (!ready || savingRef.current || selected.length === 0) return;
+    savingRef.current = true;
     setSaving(true);
     setError("");
     try {
       const token = await getToken();
       if (!token) throw new Error("Your session has expired. Please sign in again.");
-      const roles = sortRolesInPersonaOrder(selected);
-      const identity = await api<IdentitySummary>("/identity/me/roles", token, {
-        method: "PUT",
-        body: JSON.stringify({ roles }),
-      });
-      writeSelectedRoles(identity.roles);
-      if (identity.roles.includes(MANUFACTURER_ROLE)) {
-        // Details already saved -> straight to the dashboard; otherwise fill them once.
-        router.push(
-          identity.manufacturerAccountExists ? MANUFACTURER_DASHBOARD_PATH : MANUFACTURER_ACCOUNT_PATH,
-        );
-      } else {
-        router.push("/onboarding/organization");
-      }
+      const identity = normalizeIdentity(
+        await api<unknown>("/identity/me/roles", token, {
+          method: "PUT",
+          body: JSON.stringify({ roles: sortRolesInPersonaOrder(selected) }),
+        }),
+      );
+      setSelected(identity.roles);
+      if (userId) primeSavedIdentity(userId, identity);
+      router.push(destinationForIdentity(identity));
     } catch (caught) {
       setError(errorText(caught, "Couldn’t save your roles. Please try again."));
+      savingRef.current = false;
       setSaving(false);
     }
   }
+
+  let status: string;
+  if (loadState === "loading") status = "Loading your saved roles…";
+  else if (error) status = error;
+  else if (selected.length === 0) status = "Select at least one role to continue.";
+  else status = `${selected.length} role${selected.length === 1 ? "" : "s"} selected.`;
 
   return (
     <div className="app-shell">
@@ -111,7 +116,7 @@ export function RoleSelection() {
           </p>
         </div>
 
-        <div className="persona-grid" aria-busy={!hydrated}>
+        <div className="persona-grid" aria-busy={loadState === "loading"}>
           {PERSONAS.map((persona) => {
             const isSelected = selected.includes(persona.id);
             return (
@@ -121,6 +126,7 @@ export function RoleSelection() {
                 className={`p-card${isSelected ? " selected" : ""}`}
                 aria-pressed={isSelected}
                 aria-label={`${persona.name} — ${persona.description}`}
+                disabled={!ready || saving}
                 onClick={(event) => {
                   event.preventDefault();
                   event.stopPropagation();
@@ -143,18 +149,21 @@ export function RoleSelection() {
         </div>
 
         <div className="role-actions">
-          <Button
-            variant="primary"
-            disabled={!hydrated || saving || selected.length === 0}
-            onClick={() => void handleContinue()}
-          >
-            Continue
-          </Button>
+          {loadState === "error" ? (
+            <Button variant="primary" onClick={retryLoad}>
+              Try again
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              disabled={!ready || saving || selected.length === 0}
+              onClick={() => void handleContinue()}
+            >
+              Continue
+            </Button>
+          )}
           <p className="role-status" aria-live="polite">
-            {error ||
-              (selected.length === 0
-              ? "Select at least one role to continue."
-              : `${selected.length} role${selected.length === 1 ? "" : "s"} selected.`)}
+            {status}
           </p>
         </div>
       </div>

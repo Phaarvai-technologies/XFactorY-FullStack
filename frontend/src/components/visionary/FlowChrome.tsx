@@ -3,9 +3,18 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { FactoryMark } from "@/components/layout/Logo";
+import { useSavedIdentity } from "@/lib/auth/identity";
+import {
+  MANUFACTURER_ACCOUNT_PATH,
+  MANUFACTURER_DASHBOARD_PATH,
+  MANUFACTURER_ROLE,
+} from "@/lib/auth/manufacturerAccess";
 import { VISIONARY_OVERVIEW_PATH } from "@/lib/visionary/paths";
 
 export function FlowHeader() {
+  const identity = useSavedIdentity();
+  const manufacturer = identity?.roles.includes(MANUFACTURER_ROLE) ?? false;
+
   return (
     <header className="header">
       <div className="wrap">
@@ -13,6 +22,15 @@ export function FlowHeader() {
           <FactoryMark className="factory-mark" />
           <span>XfactorY</span>
         </Link>
+        {manufacturer ? (
+          <nav className="nav" aria-label="Your workspaces">
+            <Link
+              href={identity?.manufacturerAccountExists ? MANUFACTURER_DASHBOARD_PATH : MANUFACTURER_ACCOUNT_PATH}
+            >
+              Manufacturer Dashboard
+            </Link>
+          </nav>
+        ) : null}
       </div>
     </header>
   );
