@@ -208,6 +208,7 @@ class VisionaryService:
             "stage": project.get("project_stage") or "",
             "status": self._project_lifecycle_status(project),
             "requirements": self._requirements_view(project),
+            "required_duration": project.get("required_duration") or "",
             "created_at": created.isoformat() if hasattr(created, "isoformat") else (created or ""),
         }
 
@@ -350,7 +351,7 @@ class VisionaryService:
             ]
             project = open_projects[0] if open_projects else None
             requests = await self.repo.requests(actor.user_id)
-            return {
+            data = {
                 "profile": self._profile_view(profile),
                 "idea": self._idea_view(project),
                 "stage": (project or {}).get("project_stage") or "",
@@ -358,6 +359,10 @@ class VisionaryService:
                 "projects": [self._project_card(item) for item in projects],
                 "requests": [self._request_view(r) for r in requests],
             }
+            # The current project's request-form duration; only present once one is chosen.
+            if (project or {}).get("required_duration"):
+                data["required_duration"] = project["required_duration"]
+            return data
         return await self._run(load())
 
     async def manufacturers(self) -> list[dict]:

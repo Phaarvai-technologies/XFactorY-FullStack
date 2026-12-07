@@ -11,7 +11,7 @@ import type {
   VisionaryProfile,
   VisionaryRequirements,
 } from "@/lib/visionary/storage";
-import { setVisionaryData, type VisionaryData } from "@/lib/visionary/store";
+import { getVisionaryData, setVisionaryData, type VisionaryData } from "@/lib/visionary/store";
 
 /** Request form fields kept by "Save" (GET/PUT /visionary/manufacturers/{id}/draft). */
 export type RequestDraft = Omit<ManufacturingRequest, "manufacturer_name" | "project_name" | "visionary">;
@@ -139,6 +139,21 @@ export function useVisionaryApi() {
       saveStage: (stage: string) => put("/project/stage", { stage }),
       saveRequirements: (requirements: VisionaryRequirements, complete: boolean) =>
         put("/project/requirements", { ...requirements, complete }),
+      /** Request form "Required duration": saved on the current project (same endpoint as the
+       * other requirements, which are sent back unchanged). */
+      saveRequiredDuration: (duration: string) => {
+        const saved = getVisionaryData().requirements;
+        return put("/project/requirements", {
+          manufacturing_location: saved?.manufacturing_location ?? "",
+          quantity: saved?.quantity ?? { value: 0, unit: "units" },
+          budget: saved?.budget ?? { amount: 0, currency: "INR" },
+          timeline: saved?.timeline ?? "",
+          additional_requirements: saved?.additional_requirements ?? "",
+          machines: saved?.machines ?? [],
+          required_duration: duration,
+          complete: false,
+        });
+      },
       /** My Projects "Save". Returns the refreshed overview. */
       updateProject: (
         id: string,

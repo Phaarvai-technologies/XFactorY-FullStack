@@ -14,7 +14,7 @@ import {
   type ManufacturingRequest,
   type SelectedManufacturer,
 } from "@/lib/visionary/storage";
-import { addVisionaryRequest, getVisionaryData } from "@/lib/visionary/store";
+import { addVisionaryRequest, getVisionaryData, setVisionaryDuration } from "@/lib/visionary/store";
 
 const DURATIONS = [
   ["1_week", "1 week"],
@@ -56,7 +56,8 @@ function initialFields(draft: Partial<RequestDraft> | null): DraftFields {
   return {
     machine: draft?.machine || "",
     quantity: quantity ? formatIndianNumber(String(quantity)) : "",
-    required_duration: draft?.required_duration || "",
+    // The project's saved duration first (it is saved the moment it is chosen), then a draft's.
+    required_duration: getVisionaryData().required_duration || draft?.required_duration || "",
     manufacturing_location:
       draft?.manufacturing_location || requirements?.manufacturing_location || "",
     budget: budget ? formatIndianNumber(String(budget)) : "",
@@ -330,11 +331,17 @@ function RequestForm({
                   required
                   value={form.required_duration}
                   onChange={(event) => {
-                    setForm((current) => ({ ...current, required_duration: event.target.value }));
+                    const duration = event.target.value;
+                    setForm((current) => ({ ...current, required_duration: duration }));
                     setErrors((current) => ({ ...current, required_duration: false }));
+                    // Saved on the project right away: survives Choose Manufacturer and a refresh.
+                    setVisionaryDuration(duration);
+                    visionaryApi.saveRequiredDuration(duration).catch((error: unknown) =>
+                      onToast(errorMessage(error, "Couldn’t save the duration. Please try again.")),
+                    );
                   }}
                 >
-                  <option value="">Select duration</option>
+                  <option value="">Select duration (1 Month)</option>
                   {DURATIONS.map(([value, text]) => (
                     <option key={value} value={value}>
                       {text}

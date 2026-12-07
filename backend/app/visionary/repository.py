@@ -264,12 +264,15 @@ class VisionaryRepository:
             UPDATE visionary_projects SET manufacturing_location=NULLIF(:location,''),
               quantity=NULLIF(:quantity,0), budget_amount=NULLIF(:budget,0), timeline=NULLIF(:timeline,''),
               additional_requirements=NULLIF(:additional,''), required_machines=CAST(:machines AS text[]),
+              required_duration=CASE WHEN CAST(:duration AS text) IS NULL THEN required_duration
+                                     ELSE NULLIF(CAST(:duration AS text),'') END,
               requirements_saved_at=CASE WHEN :complete THEN now() ELSE requirements_saved_at END
             WHERE id=:id AND user_id=:u
         """), {"id": project["id"], "u": user_id, "location": data["manufacturing_location"],
                "quantity": data["quantity"]["value"], "budget": data["budget"]["amount"],
                "timeline": data["timeline"], "additional": data["additional_requirements"],
-               "machines": list(data.get("machines") or []), "complete": complete})
+               "machines": list(data.get("machines") or []), "complete": complete,
+               "duration": data.get("required_duration")})
         if complete:
             await self.db.execute(text("""
                 UPDATE opportunities SET status='active', updated_at=now()
