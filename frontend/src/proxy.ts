@@ -19,6 +19,7 @@ const isPublicRoute = createRouteMatcher([
   "/admin(.*)",
   // Public Visionary overview. The Visionary flow (/visionaries/flow) stays behind sign-in.
   "/visionaries",
+  "/api/ai-relay",
 ]);
 
 // Inside the website the sign-in pages live under the base path (/xfactory/sign-in).
