@@ -3,11 +3,14 @@
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { FactoryMark } from "@/components/layout/Logo";
+import { useVisionaryApi } from "@/lib/visionary/api";
 import {
   VISIONARY_FLOW_PATH,
   visionarySignInHref,
 } from "@/lib/visionary/paths";
+import { hasVisionaryDetails } from "@/lib/visionary/store";
 
 const FEATURES = [
   {
@@ -31,11 +34,35 @@ const FEATURES = [
 export function VisionaryOverview() {
   const router = useRouter();
   const { isLoaded, isSignedIn } = useAuth();
+  const visionaryApi = useVisionaryApi();
+  const [checked, setChecked] = useState(false);
+
+  // A signed-in Visionary who has already entered details goes straight to the flow;
+  // the overview is only for first-time visitors (shown as before if the check fails).
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn) return;
+    let cancelled = false;
+    visionaryApi.load().then(
+      (data) => {
+        if (cancelled) return;
+        if (hasVisionaryDetails(data)) router.replace(VISIONARY_FLOW_PATH);
+        else setChecked(true);
+      },
+      () => {
+        if (!cancelled) setChecked(true);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoaded, isSignedIn, router, visionaryApi]);
 
   function startProject() {
     if (!isLoaded) return;
     router.push(isSignedIn ? VISIONARY_FLOW_PATH : visionarySignInHref());
   }
+
+  if (!isLoaded || (isSignedIn && !checked)) return null;
 
   return (
     <div className="view active" id="v-ov">

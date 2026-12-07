@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { FlowHeader, Progress } from "@/components/visionary/FlowChrome";
 import { errorMessage, useVisionaryApi } from "@/lib/visionary/api";
-import { VISIONARY_OVERVIEW_PATH, type VisionarySlide } from "@/lib/visionary/paths";
+import { visionaryHomeHref, type VisionarySlide } from "@/lib/visionary/paths";
 import type { VisionaryProfile } from "@/lib/visionary/storage";
 import { getVisionaryData } from "@/lib/visionary/store";
 
@@ -168,10 +168,11 @@ export function StepProfile({
                 className="btn btn-ghost"
                 onClick={() => {
                   // Keeps what was typed when the required fields are filled (the server
-                  // stores complete profiles only), then leaves the flow as before.
+                  // stores complete profiles only), then leaves the flow. Once details are
+                  // entered the overview is skipped, so "back" is the landing page.
                   const complete = profile.name.trim() && profile.role.trim() && profile.location.trim();
                   if (complete) void save().catch(() => undefined);
-                  router.push(VISIONARY_OVERVIEW_PATH);
+                  router.push(complete ? "/" : visionaryHomeHref());
                 }}
               >
                 Previous

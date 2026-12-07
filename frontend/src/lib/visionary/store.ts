@@ -71,6 +71,12 @@ export function setVisionaryData(next: VisionaryData): void {
   };
 }
 
+/** True once the Visionary has entered details (profile, project or request): the
+ * Visionary overview page is then skipped. */
+export function hasVisionaryDetails(data: VisionaryData = current): boolean {
+  return Boolean(data.profile) || data.projects.length > 0 || data.requests.length > 0;
+}
+
 export function addVisionaryRequest(request: ManufacturingRequest): void {
   current = { ...current, requests: [...current.requests, request] };
 }

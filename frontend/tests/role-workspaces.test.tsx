@@ -8,16 +8,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountMenu } from "@/components/manufacturer/AccountMenu";
 import { FlowHeader } from "@/components/visionary/FlowChrome";
 import { VisionaryFlow } from "@/components/visionary/VisionaryFlow";
+import { VisionaryOverview } from "@/components/visionary/VisionaryOverview";
 import { resetSavedIdentityCache } from "@/lib/auth/identity";
 import { setVisionaryData, type VisionaryData } from "@/lib/visionary/store";
 import { session } from "./mocks/clerk";
 import { nav } from "./mocks/navigation";
 
-const visionary = vi.hoisted(() => ({ data: null as unknown }));
+const visionary = vi.hoisted(() => ({ data: null as unknown, loads: 0 }));
 
 vi.mock("@/lib/visionary/api", () => ({
   useVisionaryApi: () => ({
     load: async () => {
+      visionary.loads += 1;
+      if (visionary.data instanceof Error) throw visionary.data;
       const { setVisionaryData: set } = await import("@/lib/visionary/store");
       set(visionary.data as never);
       return visionary.data;
@@ -59,6 +62,8 @@ beforeEach(() => {
   session.isSignedIn = true;
   session.userId = "user_both";
   nav.pushed = [];
+  nav.replaced = [];
+  visionary.loads = 0;
   window.sessionStorage.clear();
   window.history.replaceState(null, "", "/visionaries/flow");
   setVisionaryData(EMPTY);
@@ -95,6 +100,68 @@ describe("Visionary workflow after sign-in", () => {
       render(<VisionaryFlow />);
     });
     expect(screen.getByRole("heading", { name: "My Projects" })).toBeInTheDocument();
+  });
+});
+
+describe("Visionary overview (/visionaries) is only for first-time visitors", () => {
+  const PROFILE = { name: "Priya Raman", role: "Entrepreneur", org: "Brew Co", location: "Chennai", intro: "" };
+  const overviewHeading = () => screen.queryByRole("heading", { name: "Turn your ideas into reality." });
+
+  it("Visionary who already entered details goes straight to the flow; overview never shown", async () => {
+    visionary.data = { ...EMPTY, profile: PROFILE };
+    await act(async () => {
+      render(<VisionaryOverview />);
+    });
+    await waitFor(() => expect(nav.replaced).toEqual(["/visionaries/flow"]));
+    expect(overviewHeading()).toBeNull();
+  });
+
+  it("Visionary with saved projects also skips the overview", async () => {
+    visionary.data = WITH_PROJECT;
+    await act(async () => {
+      render(<VisionaryOverview />);
+    });
+    await waitFor(() => expect(nav.replaced).toEqual(["/visionaries/flow"]));
+    expect(overviewHeading()).toBeNull();
+  });
+
+  it("signed-in user without Visionary details sees the overview", async () => {
+    visionary.data = EMPTY;
+    await act(async () => {
+      render(<VisionaryOverview />);
+    });
+    expect(overviewHeading()).toBeInTheDocument();
+    expect(nav.replaced).toEqual([]);
+  });
+
+  it("signed-out visitor sees the overview; nothing is loaded", async () => {
+    session.isSignedIn = false;
+    await act(async () => {
+      render(<VisionaryOverview />);
+    });
+    expect(overviewHeading()).toBeInTheDocument();
+    expect(visionary.loads).toBe(0);
+  });
+
+  it("saved details that fail to load: the overview is shown (not a blank page)", async () => {
+    visionary.data = new Error("backend down");
+    await act(async () => {
+      render(<VisionaryOverview />);
+    });
+    expect(overviewHeading()).toBeInTheDocument();
+    expect(nav.replaced).toEqual([]);
+  });
+
+  it("logo inside the flow leads to the landing page once details exist, to the overview before", () => {
+    vi.stubGlobal("fetch", async () => new Response("{}", { status: 500 }));
+    setVisionaryData({ ...EMPTY, profile: PROFILE });
+    const { unmount } = render(<FlowHeader />);
+    expect(screen.getByRole("link", { name: "XfactorY home" })).toHaveAttribute("href", "/");
+    unmount();
+
+    setVisionaryData(EMPTY);
+    render(<FlowHeader />);
+    expect(screen.getByRole("link", { name: "XfactorY home" })).toHaveAttribute("href", "/visionaries");
   });
 });
 

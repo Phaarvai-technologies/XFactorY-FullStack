@@ -9,7 +9,7 @@ import {
   MANUFACTURER_DASHBOARD_PATH,
   MANUFACTURER_ROLE,
 } from "@/lib/auth/manufacturerAccess";
-import { VISIONARY_OVERVIEW_PATH } from "@/lib/visionary/paths";
+import { visionaryHomeHref } from "@/lib/visionary/paths";
 
 export function FlowHeader() {
   const identity = useSavedIdentity();
@@ -18,7 +18,7 @@ export function FlowHeader() {
   return (
     <header className="header">
       <div className="wrap">
-        <Link href={VISIONARY_OVERVIEW_PATH} className="xy-logo" aria-label="XfactorY home">
+        <Link href={visionaryHomeHref()} className="xy-logo" aria-label="XfactorY home">
           <FactoryMark className="factory-mark" />
           <span>XfactorY</span>
         </Link>

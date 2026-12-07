@@ -14,7 +14,7 @@ import { useVisionaryApi, type AiSuggestion } from "@/lib/visionary/api";
 import type { VisionarySlide } from "@/lib/visionary/paths";
 import type { VisionaryRequirements } from "@/lib/visionary/storage";
 import { getVisionaryData } from "@/lib/visionary/store";
-import { VISIONARY_OVERVIEW_PATH } from "@/lib/visionary/paths";
+import { visionaryHomeHref } from "@/lib/visionary/paths";
 
 const NOT_PROVIDED = "Not provided";
 const MAX_ADDITIONAL = 500;
@@ -109,7 +109,7 @@ export function StepGuide({
     <div className="view active" id="v-guide">
       <div className="guide-wrap">
         <header className="brand">
-          <Link className="logo" href={VISIONARY_OVERVIEW_PATH} aria-label="XfactorY home">
+          <Link className="logo" href={visionaryHomeHref()} aria-label="XfactorY home">
             <Image
               className="logo-img"
               src="/images/xy-logo.png"

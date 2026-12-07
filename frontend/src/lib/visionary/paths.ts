@@ -1,5 +1,12 @@
+import { hasVisionaryDetails } from "@/lib/visionary/store";
+
 export const VISIONARY_OVERVIEW_PATH = "/visionaries";
 export const VISIONARY_FLOW_PATH = "/visionaries/flow";
+
+/** Where "home" / "back" leads from inside the flow: the overview only until details are entered. */
+export function visionaryHomeHref(): string {
+  return hasVisionaryDetails() ? "/" : VISIONARY_OVERVIEW_PATH;
+}
 
 export function visionarySignInHref(): string {
   return `/sign-in?redirect_url=${encodeURIComponent(VISIONARY_FLOW_PATH)}`;

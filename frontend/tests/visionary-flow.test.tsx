@@ -526,7 +526,11 @@ describe("Visionary stage and AI guide flow", () => {
     };
     mockUpdateProject.mockResolvedValue(saved);
 
-    const { unmount } = render(<ProjectList onContinue={() => {}} onToast={() => {}} />);
+    let view!: ReturnType<typeof render>;
+    await act(async () => {
+      view = render(<ProjectList onContinue={() => {}} onToast={() => {}} />);
+    });
+    const { unmount } = view;
     expect(await screen.findByRole("heading", { name: "My Projects" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "+ New Project" })).toBeInTheDocument();
     expect(screen.getByText("Paper Cups")).toBeInTheDocument();
