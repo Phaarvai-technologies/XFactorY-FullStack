@@ -37,6 +37,25 @@ class Quantity(_Model):
     unit: Literal["units"] = "units"
 
 
+QUANTITY_MESSAGE = "Quantity must be greater than 0."
+DURATION_MESSAGE = "Please select the required duration."
+
+
+class RequestQuantity(_Model):
+    """Quantity on the request form (Save and Send): required, a whole number of at least 1.
+    Unlike `Quantity` there is no default of 0 and nothing is coerced: 0, negatives, decimals,
+    numeric strings and booleans are rejected instead of being turned into some other number."""
+    value: int = Field(ge=1, le=MAX_QUANTITY)
+    unit: Literal["units"] = "units"
+
+    @field_validator("value", mode="before")
+    @classmethod
+    def _whole_number(cls, value):
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise ValueError(QUANTITY_MESSAGE)
+        return value
+
+
 class Budget(_Model):
     amount: int = Field(default=0, ge=0, le=MAX_BUDGET)
     currency: Literal["INR"] = "INR"
@@ -142,9 +161,10 @@ class RequirementsIn(_Model):
 
 
 class RequestDraftIn(_Model):
-    """Request form "Save" (any subset of the fields)."""
+    """Request form "Save". The quantity is required (a whole number of at least 1); the other
+    fields may still be empty."""
     machine: str = Field(default="", max_length=160)
-    quantity: Quantity = Quantity()
+    quantity: RequestQuantity
     required_duration: Duration = ""
     manufacturing_location: str = Field(default="", max_length=120)
     budget: Budget = Budget()
@@ -156,17 +176,22 @@ class RequestIn(_Model):
     """Request form "Send Request to Manufacturer": every field the form requires."""
     manufacturer_id: str = Field(min_length=1, max_length=64)
     machine: str = Field(min_length=1, max_length=160)
-    quantity: Quantity
+    quantity: RequestQuantity
     required_duration: Literal["1_week", "2_weeks", "1_month", "2_months", "3_months", "6_months"]
     manufacturing_location: str = Field(min_length=1, max_length=120)
     budget: Budget
     timeline: Literal["immediately", "within_1_month", "1_3_months", "3_6_months"]
     additional_requirements: str = Field(default="", max_length=500)
 
+    @field_validator("required_duration", mode="before")
+    @classmethod
+    def _duration_chosen(cls, value):
+        if value is None or (isinstance(value, str) and not value.strip()):
+            raise ValueError(DURATION_MESSAGE)
+        return value.strip() if isinstance(value, str) else value
+
     @model_validator(mode="after")
     def _positive(self):
-        if self.quantity.value < 1:
-            raise ValueError("Enter a quantity greater than 0.")
         if self.budget.amount < 1:
             raise ValueError("Enter a budget greater than 0.")
         return self

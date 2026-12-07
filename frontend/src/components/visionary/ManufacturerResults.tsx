@@ -24,6 +24,8 @@ function requirementChips(requirements: VisionaryRequirements | null | undefined
   return chips;
 }
 
+export const SELECT_MANUFACTURER_FIRST = "Please select a manufacturer before continuing.";
+
 const FIELD_LABELS: Record<string, string> = { quantity: "quantity", budget: "budget", timeline: "timeline" };
 
 /** "Matched on location and machines. Quantity, budget and timeline are shown for reference only: …"
@@ -64,6 +66,7 @@ export function ManufacturerResults({
 }) {
   const [profileId, setProfileId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [continueError, setContinueError] = useState(false);
   const saved = getVisionaryData().requirements;
   const visionaryApi = useVisionaryApi();
   /** Which saved requirements the answer belongs to; an answer for other requirements is never shown. */
@@ -114,6 +117,18 @@ export function ManufacturerResults({
 
   function load() {
     setAttempt((n) => n + 1);
+  }
+
+  /**
+   * Continue goes to the request form for the selected manufacturer. A request is always for one
+   * manufacturer, so without a selection it stays here and says so ("Skip" leaves without one).
+   */
+  function continueToRequest() {
+    if (!selectedId) {
+      setContinueError(true);
+      return;
+    }
+    onChoose(selectedId);
   }
 
   /** "Show more": the next page of not-yet-verified listings for the same requirements and search. */
@@ -278,10 +293,15 @@ export function ManufacturerResults({
           <button type="button" className="pbtn pg-skip" onClick={() => onContinue("project")}>
             Skip
           </button>
-          <button type="button" className="pbtn pg-next" onClick={() => onContinue("request")}>
+          <button type="button" className="pbtn pg-next" onClick={continueToRequest}>
             Continue
           </button>
         </nav>
+        {continueError && !selectedId ? (
+          <p className="need" role="alert">
+            {SELECT_MANUFACTURER_FIRST}
+          </p>
+        ) : null}
       </main>
     </div>
   );

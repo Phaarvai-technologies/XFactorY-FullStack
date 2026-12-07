@@ -447,6 +447,7 @@
 .xy-visionary #v-mf .pager .pg-skip:hover{background:var(--blue-soft);color:var(--blue)}
 .xy-visionary #v-mf .pager .pg-next{justify-self:end;background:linear-gradient(180deg,#2a6ce8,var(--blue));color:#fff;box-shadow:0 4px 14px rgba(29,95,224,.3)}
 .xy-visionary #v-mf .pager .pg-next:hover{background:var(--blue-dark)}
+.xy-visionary #v-mf .need{margin-top:12px;color:var(--danger);font-size:.9rem;font-weight:600;text-align:right}
 .xy-visionary #v-mf .pager .pbtn:focus-visible{outline:3px solid rgba(29,95,224,.35);outline-offset:2px}
 @media (max-width:520px){.xy-visionary #v-mf .pager{grid-template-columns:1fr 1fr;grid-template-areas:"next next" "prev skip"}.xy-visionary #v-mf .pager .pg-next{grid-area:next;justify-self:stretch}.xy-visionary #v-mf .pager .pg-prev{grid-area:prev;justify-self:stretch}.xy-visionary #v-mf .pager .pg-skip{grid-area:skip;justify-self:stretch}}
 @media (prefers-reduced-motion:reduce){.xy-visionary #v-mf .mcard:hover{transform:none}}
