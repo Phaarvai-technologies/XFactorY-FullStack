@@ -1271,6 +1271,13 @@ h1.headline {
   margin: 2px 0 20px;
 }
 
+.pw-requirements {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #8c9bb8;
+}
+
 /* Terms / Privacy Policy links on the sign-in and sign-up screens (components/auth/LegalLinks). */
 .legal-link {
   color: var(--blue-deep);
@@ -1507,6 +1514,168 @@ h1.headline {
 .role-status {
   font-size: 14px;
   color: var(--ink-soft);
+}
+
+/* Placeholder while Clerk session resolves — keeps header layout stable (no avatar flicker). */
+.header-auth-slot {
+  display: inline-block;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--blue-pale);
+  border: 1px solid var(--card-border);
+  flex: none;
+}
+
+/* ---------- /explore discovery ---------- */
+.explore-gate {
+  max-width: 62ch;
+}
+
+.explore-filters {
+  display: grid;
+  grid-template-columns: 1fr minmax(180px, 220px);
+  gap: 16px;
+  margin: 8px 0 24px;
+  max-width: 760px;
+}
+
+.explore-field label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--navy);
+  margin-bottom: 6px;
+}
+
+.explore-field input,
+.explore-field select {
+  width: 100%;
+  padding: 11px 13px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  font-size: 15px;
+  font-family: inherit;
+  background: var(--white);
+  color: var(--navy);
+}
+
+.explore-empty {
+  margin-top: 12px;
+  max-width: 62ch;
+}
+
+.explore-empty h3 {
+  font-family: var(--font-display);
+  font-size: 20px;
+  color: var(--navy);
+  margin: 0 0 8px;
+}
+
+.explore-grid {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.explore-card {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  padding: 22px 22px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.explore-card-top {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.explore-card-top h3 {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--navy);
+  margin: 0 0 4px;
+}
+
+.explore-logo,
+.explore-ini {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  flex: none;
+  object-fit: cover;
+}
+
+.explore-ini {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--blue-pale);
+  color: var(--blue-deep);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.explore-loc {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--ink-soft);
+}
+
+.explore-verified {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--blue-deep);
+  background: var(--blue-pale);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.explore-cap {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+
+.explore-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.explore-chips span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--navy);
+  background: var(--white);
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+
+.explore-card-actions {
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+@media (max-width: 720px) {
+  .explore-filters {
+    grid-template-columns: 1fr;
+  }
+  .explore-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* ---------- role portals: Currently in Pilot page and workspace list ---------- */

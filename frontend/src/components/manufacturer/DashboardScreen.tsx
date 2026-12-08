@@ -11,6 +11,7 @@ import {
 } from "@/components/manufacturer/icons";
 import { CHECKLIST_ITEMS, type ProfileCompletionFlags } from "@/components/manufacturer/ProfileWizard";
 import type { CompanyUpdateRequest } from "@/components/manufacturer/ManufacturerApp";
+import { useManufacturerNotifications } from "@/lib/manufacturer/notifications";
 import type {
   BookingRequest,
   CapacityPlan,
@@ -114,6 +115,44 @@ export function DashboardScreen({
   const fullName = `${state.account.firstName || "Jordan"} ${state.account.lastName || "Lee"}`.trim();
 
   const pendingBookings = state.bookings.filter((b) => b.status === "New").length;
+  const notifications = useManufacturerNotifications();
+
+  /** Real dashboard events only (bookings, update requests, XfactorY messages) — never invented. */
+  const recentActivity = useMemo(() => {
+    type Row = { id: string; title: string; detail: string; when: string };
+    const rows: Row[] = [];
+    for (const booking of state.bookings.slice(0, 5)) {
+      rows.push({
+        id: `booking-${booking.id}`,
+        title: `Booking · ${booking.status}`,
+        detail: [booking.buyer, booking.item].filter(Boolean).join(" · ") || "Booking request",
+        when: booking.date || "",
+      });
+    }
+    for (const request of updateRequests.slice(0, 5)) {
+      const [, label] = UPDATE_REQUEST_BADGE[request.status];
+      rows.push({
+        id: `update-${request.id}`,
+        title: `Company update · ${label}`,
+        detail: request.companyName,
+        when: request.submittedAt || "",
+      });
+    }
+    for (const item of notifications.items.slice(0, 5)) {
+      rows.push({
+        id: `notif-${item.id}`,
+        title: item.title,
+        detail: item.body,
+        when: item.createdAt,
+      });
+    }
+    rows.sort((a, b) => {
+      const ta = Date.parse(a.when) || 0;
+      const tb = Date.parse(b.when) || 0;
+      return tb - ta;
+    });
+    return rows.slice(0, 8);
+  }, [state.bookings, updateRequests, notifications.items]);
 
   const nextChecklist = CHECKLIST_ITEMS.find((item) => !flags[item.key]);
   const nextStepLabel = nextChecklist
@@ -327,6 +366,40 @@ export function DashboardScreen({
                 </div>
               </>
             ) : null}
+
+            <p className="section-label">Recent Activity</p>
+            <div className="card" aria-live="polite">
+              {recentActivity.length === 0 ? (
+                <p className="welcome-sub" style={{ margin: 0 }}>
+                  No recent activity yet. Booking requests, company update status, and messages from
+                  the XfactorY team will appear here.
+                </p>
+              ) : (
+                recentActivity.map((row) => {
+                  const stamp = row.when ? new Date(row.when) : null;
+                  const whenLabel =
+                    stamp && !Number.isNaN(stamp.getTime())
+                      ? stamp.toLocaleString(undefined, {
+                          day: "numeric",
+                          month: "short",
+                          hour: "numeric",
+                          minute: "2-digit",
+                        })
+                      : row.when;
+                  return (
+                    <div className="wiz-check-row" key={row.id}>
+                      <div className="wiz-check-text">
+                        <b>{row.title}</b>
+                        <span>
+                          {row.detail}
+                          {whenLabel ? ` · ${whenLabel}` : ""}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
         ) : null}
 

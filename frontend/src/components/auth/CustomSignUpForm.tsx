@@ -45,6 +45,11 @@ type StatusState = {
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PASSWORD_MIN_LENGTH = 8;
 const PASSWORD_MIN_LENGTH_ERROR = "Password must be at least 8 characters.";
+/** Shown before the user types so the policy is clear up front. */
+export const PASSWORD_REQUIREMENTS =
+  "At least 8 characters. A stronger password mixes letters, numbers, and symbols.";
+const START_FAILED =
+  "We couldn't start creating your account right now. Check your connection and try again.";
 
 function StatusIcon({ tone }: { tone: StatusTone }) {
   if (tone === "ok") {
@@ -139,7 +144,6 @@ function splitName(fullName: string) {
   };
 }
 
-const START_FAILED = "We couldn't start creating your account right now. Please try again.";
 const TERMS_ERROR = "Please accept the Terms of Service and Privacy Policy to continue.";
 /** Sign-up with an email that already has an account: stay on Sign-up and say so (with a Sign-in link). */
 export const EMAIL_EXISTS = ACCOUNT_EXISTS_MESSAGE;
@@ -581,6 +585,8 @@ export function CustomSignUpForm({
         // Always show Google's account chooser (never the Google account used last, silently).
         oidcPrompt: "select_account",
       });
+      // Redirect usually leaves this page; if Clerk stays here (e.g. captcha), unlock the form.
+      setIsSubmitting(false);
     } catch (error) {
       const parsed = parseClerkError(error);
       if (parsed.code === "form_identifier_exists") {
@@ -739,6 +745,7 @@ export function CustomSignUpForm({
                 </svg>
               </button>
             </div>
+            <p className="pw-requirements">{PASSWORD_REQUIREMENTS}</p>
             <div className={`pw-meter ${passwordStrength.tone}`} style={{ display: password ? "flex" : "none" }}>
               <i />
               <i />

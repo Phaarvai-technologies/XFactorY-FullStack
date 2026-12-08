@@ -297,7 +297,7 @@ describe("Roles page (/onboarding/roles)", () => {
     render(<RoleSelection />);
     await waitFor(() => expect(roleCard("Manufacturer")).toBeEnabled());
     const titles = screen.getAllByText(
-      /^(Manufacturer|Visionary|Vendor|Logistics Provider|Labour Supplier|Legal Writer|Investor|Market Lead)$/,
+      /^(Manufacturer|Visionary|Vendor|Logistics Provider|Labour Supplier|Legal Writer \/ Auditor|Investor|Market Lead)$/,
     );
     expect(titles.map((node) => node.textContent)).toEqual([
       "Manufacturer",
@@ -305,7 +305,7 @@ describe("Roles page (/onboarding/roles)", () => {
       "Vendor",
       "Logistics Provider",
       "Labour Supplier",
-      "Legal Writer",
+      "Legal Writer / Auditor",
       "Investor",
       "Market Lead",
     ]);

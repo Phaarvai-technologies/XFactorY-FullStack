@@ -25,9 +25,12 @@ const ibmPlexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "XfactorY - Why own it when you can make it",
+  title: "XfactorY",
   description:
     "XfactorY connects designers, manufacturers, suppliers and every partner in between — so production capacity finds demand, and good ideas find a factory floor.",
+  icons: {
+    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
+  },
 };
 
 // This app's own Sign-in / Sign-up pages, always (inside the Phaarvai website they carry the
