@@ -280,7 +280,7 @@ describe("workspace page (/app)", () => {
 
     // Sign in again: the sign-in redirect and the workspace page both read the saved roles.
     session.isSignedIn = true;
-    await expect(resolvePostLoginDestination("tok", "/")).resolves.toBe("/app");
+    await expect(resolvePostLoginDestination("tok", "/")).resolves.toBe("/");
     render(<WorkspaceHub />);
     expect(await screen.findByRole("link", { name: "Open Manufacturer Dashboard" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open Visionary Projects" })).toBeInTheDocument();

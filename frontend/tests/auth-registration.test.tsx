@@ -182,7 +182,7 @@ describe("Sign-in", () => {
     expect(h.signOut).not.toHaveBeenCalled();
   });
 
-  it("XF-03: onboarded manufacturer+visionary signs in → dashboard, not roles", async () => {
+  it("onboarded manufacturer+visionary signs in → home, not dashboard or roles", async () => {
     createdSession("sess_xf03");
     h.signIn.create = vi.fn(async () => ({ status: "complete", createdSessionId: "sess_xf03" }));
     registration("registered");
@@ -190,7 +190,7 @@ describe("Sign-in", () => {
     render(<CustomSignInForm redirectTo="/onboarding/roles" />);
     await fillSignIn();
     expect(h.setActive).toHaveBeenCalledWith({ session: "sess_xf03" });
-    expect(h.pushed).toEqual(["/manufacturer/dashboard"]);
+    expect(h.pushed).toEqual(["/"]);
     expect(h.requests.some((r) => r.url.endsWith("/identity/me"))).toBe(true);
   });
 
@@ -499,14 +499,14 @@ describe("Google callback", () => {
     expect(h.replaced).toEqual(["/manufacturer/dashboard"]);
   });
 
-  it("XF-03: Google sign-in with onboarding return URL → saved manufacturer dashboard", async () => {
+  it("Google sign-in with onboarding return URL → home (not manufacturer dashboard)", async () => {
     intent({ purpose: "sign-in", returnPath: "/onboarding/roles" });
     createdSession("sess_xf03_g");
     h.signIn = { firstFactorVerification: { status: "verified" }, status: "complete", createdSessionId: "sess_xf03_g" };
     registration("registered");
     savedIdentity(["manufacturer", "visionary"], true);
     await runCallback();
-    expect(h.replaced).toEqual(["/manufacturer/dashboard"]);
+    expect(h.replaced).toEqual(["/"]);
   });
 
   it("existing Google account, not registered → session ended, Sign-up notice", async () => {

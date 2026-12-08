@@ -129,7 +129,7 @@ describe("post-login destination by saved roles", () => {
     );
   });
 
-  it("keeps deep-links; resolves generic paths from GET /identity/me; falls back on failure", async () => {
+  it("keeps deep-links; generic paths go home after sign-in; no roles → onboarding; falls back on failure", async () => {
     const ok = vi.fn(async () => json({ roles: ["visionary"], manufacturerAccountExists: false }));
     await expect(
       resolvePostLoginDestination("tok", "/manufacturer/dashboard", ok as unknown as typeof fetch),
@@ -137,7 +137,12 @@ describe("post-login destination by saved roles", () => {
     expect(ok).not.toHaveBeenCalled();
     await expect(
       resolvePostLoginDestination("tok", "/onboarding/roles", ok as unknown as typeof fetch),
-    ).resolves.toBe("/visionaries/flow");
+    ).resolves.toBe("/");
+
+    const empty = vi.fn(async () => json({ roles: [], manufacturerAccountExists: false }));
+    await expect(
+      resolvePostLoginDestination("tok", "/", empty as unknown as typeof fetch),
+    ).resolves.toBe("/onboarding/roles");
 
     const down = vi.fn(async () => json({ detail: "db" }, 500));
     await expect(

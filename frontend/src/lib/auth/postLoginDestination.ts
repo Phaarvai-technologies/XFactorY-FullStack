@@ -1,6 +1,7 @@
 /**
- * After a registered sign-in, send onboarded users to their working area instead of
- * forcing `/onboarding/roles` again. New users (no saved roles) still start onboarding.
+ * After a registered sign-in / sign-up: land on the home page unless the user followed an
+ * explicit deep-link (e.g. Manufacturer invite → dashboard). New users with no saved roles
+ * still start onboarding. Role "Continue" uses destinationForIdentity separately.
  * Saved roles always come from the backend (GET /identity/me).
  */
 
@@ -46,12 +47,10 @@ export function isGenericPostLoginPath(path: string): boolean {
 }
 
 /**
- * Working area for saved roles.
- * - Only Manufacturer and/or Visionary: as before (Manufacturer first; its details form once;
- *   the Manufacturer Dashboard and the Visionary projects link to each other).
+ * Working area when the user chooses a role (Roles page Continue / workspace links).
+ * - Only Manufacturer and/or Visionary: Manufacturer first; its details form once.
  * - A single role in pilot: that role's Currently in Pilot page.
- * - Several roles including a pilot role: the workspace page, where the user picks which
- *   role to open (no automatic Manufacturer Dashboard).
+ * - Several roles including a pilot role: the workspace page.
  */
 export function destinationForIdentity(identity: IdentitySummary): string {
   const roles = sortRolesInPersonaOrder(identity.roles);
@@ -66,9 +65,9 @@ export function destinationForIdentity(identity: IdentitySummary): string {
 type Fetch = typeof fetch;
 
 /**
- * Prefer an explicit deep-link. For generic return URLs (home / onboarding), load
- * `GET /identity/me` and route by saved roles. On API failure, keep `requestedPath`
- * (the roles page then loads the saved roles itself and never saves an unknown state).
+ * Prefer an explicit deep-link. For generic return URLs (home / onboarding / /app), go to
+ * the site home after sign-in so Manufacturer / Visionary dashboards open only when chosen.
+ * Accounts with no roles still start onboarding. On identity API failure, keep `requestedPath`.
  */
 export async function resolvePostLoginDestination(
   token: string | null | undefined,
@@ -86,7 +85,9 @@ export async function resolvePostLoginDestination(
       headers: { Authorization: `Bearer ${token}` },
     });
     if (!response.ok) return fallback;
-    return destinationForIdentity(normalizeIdentity(await response.json()));
+    const identity = normalizeIdentity(await response.json());
+    if (identity.roles.length === 0) return "/onboarding/roles";
+    return "/";
   } catch {
     return fallback;
   }
