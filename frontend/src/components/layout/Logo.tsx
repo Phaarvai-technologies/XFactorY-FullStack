@@ -1,9 +1,9 @@
+import Image from "next/image";
 import Link from "next/link";
 
 type LogoProps = {
   href?: string;
   className?: string;
-  markClassName?: string;
 };
 
 /** Factory mark matching the official XfactorY logo (icon only, for dark or light surfaces). */
@@ -28,13 +28,17 @@ export function FactoryMark({ className = "factory-mark" }: { className?: string
   );
 }
 
-/** Factory mark plus the product name. */
-export function Logo({ href = "/", className = "logo", markClassName }: LogoProps) {
+/** Official lockup: factory mark and the XfactorY name on white. */
+export function Logo({ href = "/", className = "logo" }: LogoProps) {
   const content = (
-    <>
-      <FactoryMark className={markClassName ?? "factory-mark"} />
-      <span className="logo-word">XfactorY</span>
-    </>
+    <Image
+      className="logo-img"
+      src="/images/xfactory-logo.png"
+      alt={href ? "" : "XfactorY"}
+      width={169}
+      height={30}
+      priority
+    />
   );
 
   if (href) {

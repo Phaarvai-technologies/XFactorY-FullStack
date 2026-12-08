@@ -110,6 +110,7 @@ a {
   gap: 8px;
   line-height: 1;
   white-space: nowrap;
+  background: #fff;
 }
 
 .logo-word {
@@ -125,8 +126,9 @@ a {
 .logo-img,
 .logo img {
   width: auto;
-  height: 28px;
+  height: 32px;
   display: block;
+  background: #fff;
 }
 
 .logo svg.factory-mark {
