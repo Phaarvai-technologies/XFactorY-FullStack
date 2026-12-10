@@ -29,7 +29,7 @@ export const metadata: Metadata = {
   description:
     "XfactorY connects designers, manufacturers, suppliers and every partner in between — so production capacity finds demand, and good ideas find a factory floor.",
   icons: {
-    icon: [{ url: withBase("/icon.svg"), type: "image/svg+xml" }],
+    icon: [{ url: withBase("/icon.svg?v=2"), type: "image/svg+xml" }],
   },
 };
 

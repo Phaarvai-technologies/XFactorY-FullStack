@@ -28,7 +28,7 @@ export function FactoryMark({ className = "factory-mark" }: { className?: string
   );
 }
 
-/** Official lockup: factory mark and the XfactorY name on white. */
+/** Official lockup: factory mark and the XfactorY name (transparent background). */
 export function Logo({ href = "/", className = "logo" }: LogoProps) {
   const content = (
     <Image

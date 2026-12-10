@@ -110,7 +110,7 @@ a {
   gap: 8px;
   line-height: 1;
   white-space: nowrap;
-  background: #fff;
+  background: transparent;
 }
 
 .logo-word {
@@ -128,7 +128,7 @@ a {
   width: auto;
   height: 32px;
   display: block;
-  background: #fff;
+  background: transparent;
 }
 
 .logo svg.factory-mark {
