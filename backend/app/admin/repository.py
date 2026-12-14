@@ -531,32 +531,50 @@ class AdminRepository:
     # Speed (14 Dec 2026): each user's companies used to be a sub-query per user row, so the
     # admin_manufacturer_overview view was computed once per user on the page (~25 times).
     # Now one query fetches the companies of the whole page.
-    COMPANIES_SQL = """SELECT lmm.user_id, json_agg(json_build_object(
-                           'id', lc.organization_id, 'name', lc.company_name, 'source', lo.onboarding_source,
-                           'stagedSource', (SELECT json_build_object('source', ss.source, 'status', ss.status) FROM manufacturer_submissions ss
-                                  WHERE ss.target_organization_id = lo.id AND ss.organization_id = ss.target_organization_id
-                                    AND ss.kind = 'new_company' ORDER BY ss.updated_at DESC LIMIT 1),
-                           'sourceNote', (SELECT bl.evidence->>'why' FROM onboarding_source_backfill_log bl
-                                          WHERE bl.record_type = 'company' AND bl.record_id = lo.id
-                                            AND bl.field = 'onboarding_source' AND bl.outcome <> 'applied'),
-                           'reviewStatus', lc.review_status, 'recordType', lc.record_type,
-                           'membershipRole', lmm.membership_role,
-                           'isArchived', lc.is_archived)
-                         ORDER BY lc.is_archived, lc.registered_at) AS companies
-                         FROM memberships lmm
-                         JOIN admin_manufacturer_overview lc ON lc.organization_id = lmm.organization_id
-                         JOIN organizations lo ON lo.id = lmm.organization_id
-                         WHERE lmm.user_id = ANY(CAST(:ids AS uuid[])) AND lmm.status = 'active'
-                         GROUP BY lmm.user_id"""
+    # Each company's details for the user list, by company id. The ids are sent as a list, so
+    # the view is worked out for those few companies only (joined to memberships instead, it was
+    # worked out for all ~22,000: ~3 s live, 14 Dec 2026).
+    COMPANY_DETAILS_SQL = """
+        SELECT lc.organization_id, lc.company_name, lc.review_status, lc.record_type, lc.is_archived,
+               lc.registered_at, lo.onboarding_source,
+               (SELECT json_build_object('source', ss.source, 'status', ss.status) FROM manufacturer_submissions ss
+                 WHERE ss.target_organization_id = lo.id AND ss.organization_id = ss.target_organization_id
+                   AND ss.kind = 'new_company' ORDER BY ss.updated_at DESC LIMIT 1) AS staged_source,
+               (SELECT bl.evidence->>'why' FROM onboarding_source_backfill_log bl
+                 WHERE bl.record_type = 'company' AND bl.record_id = lo.id
+                   AND bl.field = 'onboarding_source' AND bl.outcome <> 'applied') AS source_note
+        FROM admin_manufacturer_overview lc JOIN organizations lo ON lo.id = lc.organization_id
+        WHERE lc.organization_id = ANY(CAST(:orgs AS uuid[]))"""
 
     async def _attach_companies(self, rows: list[dict]) -> list[dict]:
+        """Every manufacturer company each user is an active member of, each with its own
+        onboarding source (None = unknown) and, separately, its approval status."""
         ids = [str(r["id"]) for r in rows]
         if not ids:
             return rows
-        found = {str(r["user_id"]): r["companies"]
-                 for r in await self.rows(self.COMPANIES_SQL, {"ids": ids})}
+        links = await self.rows("""
+            SELECT user_id, organization_id, membership_role FROM memberships
+            WHERE user_id = ANY(CAST(:ids AS uuid[])) AND status = 'active'
+        """, {"ids": ids})
+        orgs = list({str(link["organization_id"]) for link in links})
+        details = {str(d["organization_id"]): d for d in await self.rows(self.COMPANY_DETAILS_SQL, {"orgs": orgs})} \
+            if orgs else {}
+        by_user: dict[str, list[tuple]] = {}
+        for link in links:
+            d = details.get(str(link["organization_id"]))
+            if d is None:   # not a manufacturer company (not in the view)
+                continue
+            staged = d["staged_source"]
+            if isinstance(staged, str):
+                staged = json.loads(staged)
+            by_user.setdefault(str(link["user_id"]), []).append(((bool(d["is_archived"]), d["registered_at"]), {
+                "id": str(d["organization_id"]), "name": d["company_name"], "source": d["onboarding_source"],
+                "stagedSource": staged, "sourceNote": d["source_note"], "reviewStatus": d["review_status"],
+                "recordType": d["record_type"], "membershipRole": link["membership_role"],
+                "isArchived": d["is_archived"]}))
         for r in rows:
-            r["companies"] = found.get(str(r["id"])) or []
+            found = by_user.get(str(r["id"]), [])
+            r["companies"] = [c for _, c in sorted(found, key=lambda pair: pair[0])]
         return rows
 
     async def users(self, f: dict, page: int, page_size: int) -> dict:
@@ -606,6 +624,12 @@ class AdminRepository:
         return (await self._attach_companies([row]))[0] if row else None
 
     async def user_manufacturers(self, user_id: str) -> list[dict]:
+        # The user's company ids first, then the view for those companies only (speed, 14 Dec 2026).
+        orgs = [str(r["organization_id"]) for r in await self.rows(
+            "SELECT organization_id FROM memberships WHERE user_id = CAST(:u AS uuid) AND status = 'active'",
+            {"u": user_id})]
+        if not orgs:
+            return []
         return await self.rows("""
             SELECT v.organization_id, v.company_name, v.review_status, v.completeness, v.record_type,
                    v.is_archived, m.membership_role, m.status AS membership_status, v.entry_source,
@@ -616,8 +640,10 @@ class AdminRepository:
                    (SELECT count(*) FROM machines mc WHERE mc.organization_id = v.organization_id
                       AND mc.status <> 'archived') AS machinery_count
             FROM memberships m JOIN admin_manufacturer_overview v ON v.organization_id=m.organization_id
-            WHERE m.user_id=CAST(:u AS uuid) AND m.status='active' ORDER BY v.registered_at
-        """, {"u": user_id})
+            WHERE m.user_id=CAST(:u AS uuid) AND m.status='active'
+              AND v.organization_id = ANY(CAST(:orgs AS uuid[]))
+            ORDER BY v.registered_at
+        """, {"u": user_id, "orgs": orgs})
 
     # ------------------------------------------------------------------ onboarding source + history
     async def onboarding_info(self, org_id: str) -> dict:
@@ -871,9 +897,12 @@ class AdminRepository:
                                       WHERE m.user_id=u.id AND o.organization_type='manufacturer')) AS users_without_profile
             FROM admin_analytics_rows WHERE {scope}
         """, p)
+        # One row per combination of done / missing items, with how many companies have it (was one
+        # row per company: ~22,000 rows sent from the database and counted in Python).
+        flags = ', '.join(c for c, _, _ in REQUIRED_FIELDS)
         incomplete = await self.rows(f"""
-            SELECT {', '.join(c for c, _, _ in REQUIRED_FIELDS)} FROM admin_analytics_rows
-            WHERE {scope} AND completeness < 100
+            SELECT {flags}, count(*) AS n FROM admin_analytics_rows
+            WHERE {scope} AND completeness < 100 GROUP BY {flags}
         """, p)
         by = {}
         for key, expr, empty in (("industry", "industry", "Not specified"),

@@ -1263,10 +1263,10 @@ class AdminService:
         data = await self._run(self.repo.analytics(date_from, date_to, include_test))
         t = data["totals"]
         drop = {s: 0 for s in SECTIONS}
-        for row in data["incomplete"]:
+        for row in data["incomplete"]:   # one row per combination of missing items, with its count
             stopped = sections_status(row)["stoppedAt"]
             if stopped:
-                drop[stopped] += 1
+                drop[stopped] += int(row.get("n", 1))
         missing = sorted(({"label": label, "section": sec, "count": data["missing"][c]}
                           for c, label, sec in REQUIRED_FIELDS), key=lambda m: -m["count"])
         return {
