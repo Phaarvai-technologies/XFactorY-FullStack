@@ -3,8 +3,8 @@ export function PilotStrip() {
     <div className="pilot-strip">
       <div className="wrap">
         <span className="pilot-dot" />
-        Pilot — starting in Tamil Nadu (Coimbatore and Tiruppur). Every capability we publish
-        is checked by our team first; nothing is self-declared.
+        Pilot program — XfactorY is live in limited regions while we onboard the first
+        cohort of makers and buyers.
       </div>
     </div>
   );

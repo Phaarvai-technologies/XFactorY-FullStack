@@ -1,28 +1,28 @@
 const STEPS = [
   {
     num: "01",
-    title: "Guided walkthrough",
-    desc: "A factory team member films the shop floor with a phone, following guided prompts in their own language.",
+    title: "Describe a need",
+    desc: "Capture what you want to make or the capability you can offer.",
   },
   {
     num: "02",
-    title: "Computer vision",
-    desc: "The footage is read to identify machines and nameplates, and each machine is matched to what it can do.",
+    title: "Discover capabilities",
+    desc: "Explore manufacturers, vendors, and supporting partners.",
   },
   {
     num: "03",
-    title: "Human verification",
-    desc: "Our team checks the record against the footage and with the factory before anything goes live.",
+    title: "Find relevant matches",
+    desc: "See explainable recommendations based on fit factors.",
   },
   {
     num: "04",
-    title: "Privacy layer",
-    desc: "Only verified capability and availability are published, as the factory agrees. No production data or designs.",
+    title: "Engage",
+    desc: "Start controlled conversations with the right participants.",
   },
   {
     num: "05",
-    title: "Matched",
-    desc: "A new requirement is matched to verified capability and availability, including nearby units in the cluster.",
+    title: "Collaborate",
+    desc: "Share information deliberately and move work forward.",
   },
 ] as const;
 
@@ -31,10 +31,10 @@ export function ProcessSection() {
     <section className="process" id="how-it-works">
       <div className="wrap">
         <div className="section-head">
-          <h2>Verified on the ground, not self-declared</h2>
+          <h2>From idea to opportunity</h2>
           <p className="desc">
-            A capability appears on XfactorY only after it has been through every step.
-            That is the difference between XfactorY and a listing site.
+            XfactorY helps participants discover the right capabilities, connect with
+            relevant participants, and move conversations forward.
           </p>
         </div>
 

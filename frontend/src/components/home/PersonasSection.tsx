@@ -11,14 +11,14 @@ type HomePersona = {
 
 const MANUFACTURER_PERSONA = {
   title: "Manufacturer",
-  job: "Have your machines recorded and verified once, then put your spare capacity in front of buyers who need it.",
+  job: "Discover qualified production opportunities and connect with buyers, suppliers, and production partners.",
   iconId: "ico-manufacturer",
 } as const;
 
 const HOME_PERSONAS: HomePersona[] = [
   {
     title: ROLE_PORTALS.visionary.name,
-    job: "Find verified factories with real spare capacity for your product, and send your requirement to the right one.",
+    job: "Turn bold ideas into manufacturable products with the right design, technology, and production partners.",
     iconId: "ico-visionary",
     href: ROLE_PORTALS.visionary.explorePath,
   },
@@ -60,40 +60,16 @@ const HOME_PERSONAS: HomePersona[] = [
   },
 ];
 
-/** Open in the pilot (product stage, Dec 2026): factory owners and the visionaries / buyers who
- * need capacity. The other roles are shown as coming later in the pilot. */
-const OPEN_NOW = HOME_PERSONAS.slice(0, 1);
-const LATER = HOME_PERSONAS.slice(1);
-
-function PersonaCard({ persona, later = false }: { persona: HomePersona; later?: boolean }) {
-  return (
-    <Link
-      href={persona.href}
-      className="p-card"
-      aria-label={`${persona.title} — ${persona.job}`}
-    >
-      <div className="p-illustration-wrap">
-        <svg className="p-illustration" aria-hidden="true">
-          <use href={`#${persona.iconId}`} />
-        </svg>
-      </div>
-      <div className="p-title">{persona.title}</div>
-      <div className="p-job">{persona.job}</div>
-      <div className="p-link">{later ? "Coming later in the pilot →" : "Explore role →"}</div>
-    </Link>
-  );
-}
-
 export function PersonasSection() {
   return (
     <section className="personas" id="explore">
       <div className="wrap">
         <div className="section-head">
-          <h2>Built for both sides of the factory gate.</h2>
+          <h2>One ecosystem. Eight ways to participate.</h2>
           <p className="desc">
-            The pilot is open to factory owners with spare capacity, and to the visionaries
-            and buyers who need it. You can use both roles
-            <br className="desc-break" /> with one account.
+            Choose the role that best describes how you use XfactorY. You can work across
+            multiple roles with
+            <br className="desc-break" /> one account.
           </p>
         </div>
 
@@ -103,22 +79,22 @@ export function PersonasSection() {
             job={MANUFACTURER_PERSONA.job}
             iconId={MANUFACTURER_PERSONA.iconId}
           />
-          {OPEN_NOW.map((persona) => (
-            <PersonaCard key={persona.title} persona={persona} />
-          ))}
-        </div>
-
-        <div className="section-head" style={{ marginTop: 48 }}>
-          <h2>More roles later in the pilot</h2>
-          <p className="desc">
-            Vendors, investors, labour suppliers, logistics providers, legal and audit partners
-            and market leads will join as the pilot grows.
-          </p>
-        </div>
-
-        <div className="persona-grid">
-          {LATER.map((persona) => (
-            <PersonaCard key={persona.title} persona={persona} later />
+          {HOME_PERSONAS.map((persona) => (
+            <Link
+              key={persona.title}
+              href={persona.href}
+              className="p-card"
+              aria-label={`${persona.title} — ${persona.job}`}
+            >
+              <div className="p-illustration-wrap">
+                <svg className="p-illustration" aria-hidden="true">
+                  <use href={`#${persona.iconId}`} />
+                </svg>
+              </div>
+              <div className="p-title">{persona.title}</div>
+              <div className="p-job">{persona.job}</div>
+              <div className="p-link">Explore role →</div>
+            </Link>
           ))}
         </div>
       </div>
