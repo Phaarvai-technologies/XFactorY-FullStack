@@ -63,7 +63,7 @@ export const PERSONAS: readonly PersonaDefinition[] = [
   },
   {
     id: "legal_writer",
-    name: "Legal Writer",
+    name: "Legal Writer / Auditor",
     description:
       "Support manufacturing businesses with contracts, legal documentation, compliance, and audit requirements.",
     iconId: "ico-legal",

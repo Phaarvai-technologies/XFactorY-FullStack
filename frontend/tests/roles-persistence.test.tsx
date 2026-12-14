@@ -120,7 +120,8 @@ describe("post-login destination by saved roles", () => {
     ["Manufacturer + Visionary, details not saved", ["visionary", "manufacturer"], false, "/manufacturer/account"],
     ["Manufacturer only", ["manufacturer"], true, "/manufacturer/dashboard"],
     ["Visionary only (no Manufacturer account needed)", ["visionary"], false, "/visionaries/flow"],
-    ["another role", ["vendor"], false, "/onboarding/organization"],
+    ["a role in pilot (Vendor) → its pilot page", ["vendor"], false, "/vendor/dashboard"],
+    ["Manufacturer + Visionary + Vendor → choose on the workspace page", ["manufacturer", "visionary", "vendor"], true, "/app"],
     ["new account without roles", [], false, "/onboarding/roles"],
   ])("%s", (_label, roles, accountExists, expected) => {
     expect(destinationForIdentity(normalizeIdentity({ roles, manufacturerAccountExists: accountExists }))).toBe(
@@ -128,7 +129,7 @@ describe("post-login destination by saved roles", () => {
     );
   });
 
-  it("keeps deep-links; resolves generic paths from GET /identity/me; falls back on failure", async () => {
+  it("keeps deep-links; generic paths go home after sign-in; no roles → onboarding; falls back on failure", async () => {
     const ok = vi.fn(async () => json({ roles: ["visionary"], manufacturerAccountExists: false }));
     await expect(
       resolvePostLoginDestination("tok", "/manufacturer/dashboard", ok as unknown as typeof fetch),
@@ -136,7 +137,12 @@ describe("post-login destination by saved roles", () => {
     expect(ok).not.toHaveBeenCalled();
     await expect(
       resolvePostLoginDestination("tok", "/onboarding/roles", ok as unknown as typeof fetch),
-    ).resolves.toBe("/visionaries/flow");
+    ).resolves.toBe("/");
+
+    const empty = vi.fn(async () => json({ roles: [], manufacturerAccountExists: false }));
+    await expect(
+      resolvePostLoginDestination("tok", "/", empty as unknown as typeof fetch),
+    ).resolves.toBe("/onboarding/roles");
 
     const down = vi.fn(async () => json({ detail: "db" }, 500));
     await expect(
@@ -291,7 +297,7 @@ describe("Roles page (/onboarding/roles)", () => {
     render(<RoleSelection />);
     await waitFor(() => expect(roleCard("Manufacturer")).toBeEnabled());
     const titles = screen.getAllByText(
-      /^(Manufacturer|Visionary|Vendor|Logistics Provider|Labour Supplier|Legal Writer|Investor|Market Lead)$/,
+      /^(Manufacturer|Visionary|Vendor|Logistics Provider|Labour Supplier|Legal Writer \/ Auditor|Investor|Market Lead)$/,
     );
     expect(titles.map((node) => node.textContent)).toEqual([
       "Manufacturer",
@@ -299,7 +305,7 @@ describe("Roles page (/onboarding/roles)", () => {
       "Vendor",
       "Logistics Provider",
       "Labour Supplier",
-      "Legal Writer",
+      "Legal Writer / Auditor",
       "Investor",
       "Market Lead",
     ]);

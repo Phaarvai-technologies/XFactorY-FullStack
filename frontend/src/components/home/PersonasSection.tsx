@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ManufacturerExploreCard } from "@/components/home/ManufacturerExploreCard";
+import { ROLE_PORTALS } from "@/lib/roles/portals";
 
 type HomePersona = {
   title: string;
@@ -16,46 +17,46 @@ const MANUFACTURER_PERSONA = {
 
 const HOME_PERSONAS: HomePersona[] = [
   {
-    title: "Visionary",
+    title: ROLE_PORTALS.visionary.name,
     job: "Turn bold ideas into manufacturable products with the right design, technology, and production partners.",
     iconId: "ico-visionary",
-    href: "/visionaries",
+    href: ROLE_PORTALS.visionary.explorePath,
   },
   {
-    title: "Vendor",
+    title: ROLE_PORTALS.vendor.name,
     job: "Connect with manufacturers and businesses that need the materials, components, and services you provide.",
     iconId: "ico-vendor",
-    href: "/explore/vendor",
+    href: ROLE_PORTALS.vendor.explorePath,
   },
   {
-    title: "Investor",
+    title: ROLE_PORTALS.investor.name,
     job: "Discover promising manufacturing opportunities, businesses, and emerging market potential.",
     iconId: "ico-investor",
-    href: "/explore/investor",
+    href: ROLE_PORTALS.investor.explorePath,
   },
   {
-    title: "Labour Supplier",
+    title: ROLE_PORTALS.labour_supplier.name,
     job: "Connect skilled workers and labour teams with manufacturers that need reliable production support.",
     iconId: "ico-labour",
-    href: "/explore/labour-supplier",
+    href: ROLE_PORTALS.labour_supplier.explorePath,
   },
   {
-    title: "Logistics Supplier",
+    title: ROLE_PORTALS.logistics_provider.name,
     job: "Move materials and finished goods efficiently across the manufacturing and supply chain network.",
     iconId: "ico-logistics",
-    href: "/explore/logistics-supplier",
+    href: ROLE_PORTALS.logistics_provider.explorePath,
   },
   {
-    title: "Legal Auditor",
+    title: ROLE_PORTALS.legal_writer.name,
     job: "Support manufacturing businesses with contracts, legal documentation, compliance, and audit requirements.",
     iconId: "ico-legal",
-    href: "/explore/legal-auditor",
+    href: ROLE_PORTALS.legal_writer.explorePath,
   },
   {
-    title: "Market Lead",
+    title: ROLE_PORTALS.market_lead.name,
     job: "Connect products and manufacturing capabilities with buyers, markets, and distribution opportunities.",
     iconId: "ico-market",
-    href: "/explore/market-lead",
+    href: ROLE_PORTALS.market_lead.explorePath,
   },
 ];
 

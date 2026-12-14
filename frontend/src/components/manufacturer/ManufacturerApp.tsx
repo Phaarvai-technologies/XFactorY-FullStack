@@ -29,6 +29,7 @@ import { RecurringModal } from "@/components/manufacturer/RecurringModal";
 import { CheckIcon } from "@/components/manufacturer/icons";
 import { api, ApiError } from "@/lib/api";
 import { diffFields, diffProfile } from "@/lib/manufacturer/profilePatch";
+import { SLOW_LOADING_MESSAGE, useSlowLoading } from "@/lib/useSlowLoading";
 import {
   isManufacturerAccountPath,
   isManufacturerDashboardPath,
@@ -1044,12 +1045,26 @@ export function ManufacturerApp() {
 
 /** Shown while the signed-in user's Manufacturer account is checked and loaded. */
 function ManufacturerLoading() {
+  const slow = useSlowLoading(true);
   return (
     <div className="mfg-root mfg-loading-screen" aria-busy="true">
       <div className="mfg-loading" role="status" aria-live="polite">
         <span className="mfg-spinner" aria-hidden="true" />
         <span>Loading your manufacturer account…</span>
       </div>
+      {/* Dashboard-shaped placeholder: title, three summary cards, a list. */}
+      <div className="mfg-skeleton" aria-hidden="true">
+        <span className="mfg-sk mfg-sk-title" />
+        <div className="mfg-sk-row">
+          <span className="mfg-sk mfg-sk-card" />
+          <span className="mfg-sk mfg-sk-card" />
+          <span className="mfg-sk mfg-sk-card" />
+        </div>
+        <span className="mfg-sk mfg-sk-line" />
+        <span className="mfg-sk mfg-sk-line" />
+        <span className="mfg-sk mfg-sk-line short" />
+      </div>
+      {slow ? <p className="mfg-slow-note">{SLOW_LOADING_MESSAGE}</p> : null}
     </div>
   );
 }

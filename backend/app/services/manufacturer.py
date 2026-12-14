@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import time
@@ -15,6 +16,7 @@ from app.core import eligibility
 from app.core.auth import Actor
 from app.core.clerk import ClerkManagement
 from app.core.config import Settings
+from app.core.database import SessionFactory
 from app.core.email import Mailer
 from app.core.schema_check import MIGRATION_HINT
 from app.repositories.manufacturer import ManufacturerRepository, profile_flags
@@ -32,6 +34,52 @@ SCHEMA_ERROR_CODES = {"42703", "42P01", "42883"}
 JSON_SPECS = {"logistics", "pricing"}
 EMPTY_PRICING = {"hour": "", "day": "", "month": "", "unit": "", "batch": ""}
 EMPTY_INFRA = {"electricity": "", "water": "", "storage": "", "packaging": "", "waste": "", "qa": ""}
+
+
+_notifying: set[asyncio.Task] = set()
+
+
+def notify_admins_soon(settings: Settings, submitted: dict) -> None:
+    """Starts notify_admins in the background (the application is already saved and committed)."""
+    if not submitted or submitted.get("kind") == "update":
+        return
+    try:
+        task = asyncio.get_running_loop().create_task(notify_admins(settings, submitted))
+    except RuntimeError:  # no event loop (should not happen inside FastAPI)
+        return
+    _notifying.add(task)
+    task.add_done_callback(_notifying.discard)
+
+
+async def notify_admins(settings: Settings, submitted: dict) -> None:
+    """Email every active XfactorY admin that an application (or its corrections) awaits review.
+    Best effort, on its own database session: delivery is logged (email_deliveries) and never
+    fails the submission."""
+    try:
+        async with SessionFactory() as db:
+            admins = (await db.execute(text("""
+                SELECT DISTINCT u.id, u.email::text AS email FROM platform_role_assignments p
+                JOIN users u ON u.id = p.user_id
+                WHERE p.status = 'active' AND p.revoked_at IS NULL AND u.status = 'active'
+            """))).mappings().all()
+            labels = {"new_company": "new company", "claim": "existing company without an owner",
+                      "update_request": "registration under an existing company"}
+            url = f"{settings.app_base_url.rstrip('/')}/admin/manufacturers/{submitted.get('companyId')}"
+            subject, text_body, html = tpl.application_submitted(
+                submitted.get("applicant") or "An applicant", submitted.get("companyName") or "",
+                labels.get(submitted.get("kind"), "application"), bool(submitted.get("resubmitted")), url)
+            mailer = Mailer(settings, db)
+            for a in admins:
+                await mailer.send(a["email"], "admin_application_submitted", subject, text_body, html,
+                                  user_id=a["id"], organization_id=submitted.get("companyId"))
+    except Exception as exc:  # noqa: BLE001 - a notice must never affect the saved application
+        log.warning("Could not notify admins about an application: %s", exc)
+
+
+async def wait_for_admin_notices() -> None:
+    """Tests and shutdown: wait for admin notices still being sent."""
+    if _notifying:
+        await asyncio.gather(*list(_notifying), return_exceptions=True)
 
 
 def _status(machine: dict) -> str:
@@ -407,7 +455,9 @@ class ManufacturerService:
     async def create_account(self, actor: Actor, data: dict) -> dict:
         await self.ensure_actor(actor)
         result = await self._run(self.repo.create_account(actor, data, self.settings))
-        await self._notify_admins(result.get("submitted") or {})
+        # In the background: one email per admin, each up to the SMTP / Brevo timeout, must not
+        # hold up the applicant's response.
+        notify_admins_soon(self.settings, result.get("submitted") or {})
         if result["names_changed"]:
             try:
                 await self.clerk.update_user_name(actor.clerk_user_id, data["firstName"].strip(),
@@ -419,31 +469,6 @@ class ManufacturerService:
         # review), so the form can show the matching confirmation.
         snapshot["submitted"] = result.get("submitted")
         return snapshot
-
-    async def _notify_admins(self, submitted: dict) -> None:
-        """Email every active XfactorY admin that an application (or its corrections) awaits review.
-        Best effort: delivery is logged (email_deliveries) and never fails the submission."""
-        if not submitted or submitted.get("kind") == "update":
-            return
-        try:
-            admins = (await self.repo.db.execute(text("""
-                SELECT DISTINCT u.id, u.email::text AS email FROM platform_role_assignments p
-                JOIN users u ON u.id = p.user_id
-                WHERE p.status = 'active' AND p.revoked_at IS NULL AND u.status = 'active'
-            """))).mappings().all()
-            labels = {"new_company": "new company", "claim": "existing company without an owner",
-                      "update_request": "registration under an existing company"}
-            url = f"{self.settings.app_base_url.rstrip('/')}/admin/manufacturers/{submitted.get('companyId')}"
-            subject, text_body, html = tpl.application_submitted(
-                submitted.get("applicant") or "An applicant", submitted.get("companyName") or "",
-                labels.get(submitted.get("kind"), "application"), bool(submitted.get("resubmitted")), url)
-            mailer = Mailer(self.settings, self.repo.db)
-            for a in admins:
-                await mailer.send(a["email"], "admin_application_submitted", subject, text_body, html,
-                                  user_id=a["id"], organization_id=submitted.get("companyId"))
-        except Exception as exc:  # noqa: BLE001 - a notice must never undo the saved application
-            await self.repo.db.rollback()
-            log.warning("Could not notify admins about an application: %s", exc)
 
     async def update_profile(self, actor: Actor, changes: dict, progress: dict | None = None) -> dict:
         """PATCH /manufacturer/profile: apply only the changed fields, then return

@@ -52,7 +52,11 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => h.search,
 }));
 vi.mock("next/link", () => ({
-  default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
+  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
 }));
 
 import { CustomSignInForm } from "@/components/auth/CustomSignInForm";
@@ -178,7 +182,7 @@ describe("Sign-in", () => {
     expect(h.signOut).not.toHaveBeenCalled();
   });
 
-  it("XF-03: onboarded manufacturer+visionary signs in → dashboard, not roles", async () => {
+  it("onboarded manufacturer+visionary signs in → home, not dashboard or roles", async () => {
     createdSession("sess_xf03");
     h.signIn.create = vi.fn(async () => ({ status: "complete", createdSessionId: "sess_xf03" }));
     registration("registered");
@@ -186,7 +190,7 @@ describe("Sign-in", () => {
     render(<CustomSignInForm redirectTo="/onboarding/roles" />);
     await fillSignIn();
     expect(h.setActive).toHaveBeenCalledWith({ session: "sess_xf03" });
-    expect(h.pushed).toEqual(["/manufacturer/dashboard"]);
+    expect(h.pushed).toEqual(["/"]);
     expect(h.requests.some((r) => r.url.endsWith("/identity/me"))).toBe(true);
   });
 
@@ -495,14 +499,14 @@ describe("Google callback", () => {
     expect(h.replaced).toEqual(["/manufacturer/dashboard"]);
   });
 
-  it("XF-03: Google sign-in with onboarding return URL → saved manufacturer dashboard", async () => {
+  it("Google sign-in with onboarding return URL → home (not manufacturer dashboard)", async () => {
     intent({ purpose: "sign-in", returnPath: "/onboarding/roles" });
     createdSession("sess_xf03_g");
     h.signIn = { firstFactorVerification: { status: "verified" }, status: "complete", createdSessionId: "sess_xf03_g" };
     registration("registered");
     savedIdentity(["manufacturer", "visionary"], true);
     await runCallback();
-    expect(h.replaced).toEqual(["/manufacturer/dashboard"]);
+    expect(h.replaced).toEqual(["/"]);
   });
 
   it("existing Google account, not registered → session ended, Sign-up notice", async () => {
@@ -624,6 +628,45 @@ describe("Terms and Conditions", () => {
     expect(h.signUp.create).not.toHaveBeenCalled();
     expect(h.requests).toEqual([]);
     expect(screen.getByText("Please accept the Terms of Service and Privacy Policy to continue.")).toBeInTheDocument();
+  });
+
+  it("Terms of Service and Privacy Policy are links to their pages (new tab, so the form is kept)", () => {
+    render(<CustomSignUpForm />);
+    for (const [name, href] of [
+      ["Terms of Service", "/terms"],
+      ["Privacy Policy", "/privacy-policy"],
+      ["Terms v1.2", "/terms"],
+      ["Privacy Policy v1.4", "/privacy-policy"],
+    ]) {
+      const link = screen.getByRole("link", { name });
+      expect(link).toHaveAttribute("href", href);
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link.getAttribute("rel")).toContain("noopener");
+    }
+    // The checkbox keeps its full label.
+    expect(screen.getByRole("checkbox", { name: "I agree to the Terms of Service and Privacy Policy." })).not.toBeChecked();
+  });
+
+  it("opening a legal link neither ticks the checkbox nor submits the form", async () => {
+    h.signUp.create = vi.fn(async () => ({}));
+    render(<CustomSignUpForm />);
+    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Jo Ellis" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "jo@example.com" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "long-password-1" } });
+    fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "long-password-1" } });
+    const submitted = vi.fn((event: Event) => event.preventDefault());
+    document.querySelector("form")!.addEventListener("submit", submitted);
+    const preventNavigation = (event: Event) => event.preventDefault(); // jsdom cannot open tabs
+    for (const name of ["Terms of Service", "Privacy Policy", "Terms v1.2", "Privacy Policy v1.4"]) {
+      const link = screen.getByRole("link", { name });
+      link.addEventListener("click", preventNavigation);
+      await act(async () => fireEvent.click(link));
+    }
+    expect(submitted).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("I agree to the Terms of Service and Privacy Policy.")).not.toBeChecked();
+    expect(h.signUp.create).not.toHaveBeenCalled();
+    expect(h.requests).toEqual([]);
+    expect(screen.getByLabelText("Full name")).toHaveValue("Jo Ellis"); // typed details kept
   });
 
   it("manual sign-up sends the explicit acceptance and version to the backend and Clerk", async () => {

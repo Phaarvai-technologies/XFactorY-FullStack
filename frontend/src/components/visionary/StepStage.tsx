@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { FlowHeader, Progress } from "@/components/visionary/FlowChrome";
 import { errorMessage, useVisionaryApi } from "@/lib/visionary/api";
 import type { VisionarySlide } from "@/lib/visionary/paths";
@@ -74,6 +74,7 @@ export function StepStage({
   const [stage, setStage] = useState(() => getVisionaryData().stage);
   const [showError, setShowError] = useState(false);
   const [saving, setSaving] = useState(false);
+  const pending = useRef(false);
 
   return (
     <div className="view active" id="v-s3">
@@ -91,11 +92,12 @@ export function StepStage({
             noValidate
             onSubmit={async (event) => {
               event.preventDefault();
-              if (saving) return;
+              if (pending.current) return;
               if (!stage) {
                 setShowError(true);
                 return;
               }
+              pending.current = true;
               setSaving(true);
               try {
                 await visionaryApi.saveStage(stage); // PUT /visionary/project/stage
@@ -107,6 +109,7 @@ export function StepStage({
               } catch (error) {
                 onToast(errorMessage(error, "Couldn’t save the project stage. Please try again."));
               } finally {
+                pending.current = false;
                 setSaving(false);
               }
             }}

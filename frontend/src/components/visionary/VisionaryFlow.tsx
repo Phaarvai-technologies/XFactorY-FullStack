@@ -8,7 +8,7 @@ import { StepNeeds } from "@/components/visionary/StepNeeds";
 import { StepProfile } from "@/components/visionary/StepProfile";
 import { StepStage } from "@/components/visionary/StepStage";
 import { StepGuide } from "@/components/visionary/StepGuide";
-import { VisionaryToast, useVisionaryToast } from "@/components/visionary/FlowChrome";
+import { VisionaryLoading, VisionaryToast, useVisionaryToast } from "@/components/visionary/FlowChrome";
 import { ManufacturerProfilePage } from "@/components/visionary/ManufacturerProfilePage";
 import { ProjectList, RequestList } from "@/components/visionary/ProjectBoards";
 import { MyProject, RequestSubmitted } from "@/components/visionary/VisionarySlides";
@@ -205,7 +205,14 @@ export function VisionaryFlow() {
     writeSelectedManufacturerId(id);
   }
 
-  if (!ready) return null;
+  if (!ready) {
+    return (
+      <>
+        <VisionaryLoading />
+        <VisionaryToast message={toast.message} shown={toast.shown} />
+      </>
+    );
+  }
 
   return (
     <>

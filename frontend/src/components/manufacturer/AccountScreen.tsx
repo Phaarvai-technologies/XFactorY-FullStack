@@ -461,7 +461,10 @@ return () => {
                       className={errors.firstName ? "error" : ""}
                       value={firstName}
                       disabled={closed("firstName")}
-                      onChange={(e) => setFirstName(e.target.value)}
+                      onChange={(e) => {
+                        setFirstName(e.target.value);
+                        if (errors.firstName) setErrors((prev) => ({ ...prev, firstName: undefined }));
+                      }}
                     />
                   </div>
                   {errors.firstName ? (
@@ -481,7 +484,10 @@ return () => {
                       className={errors.lastName ? "error" : ""}
                       value={lastName}
                       disabled={closed("lastName")}
-                      onChange={(e) => setLastName(e.target.value)}
+                      onChange={(e) => {
+                        setLastName(e.target.value);
+                        if (errors.lastName) setErrors((prev) => ({ ...prev, lastName: undefined }));
+                      }}
                     />
                   </div>
                   {errors.lastName ? (
@@ -506,7 +512,10 @@ return () => {
       className={errors.email ? "error" : ""}
       value={email}
       disabled={closed("personalEmail")}
-      onChange={(e) => setEmail(e.target.value)}
+      onChange={(e) => {
+        setEmail(e.target.value);
+        if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }));
+      }}
     />
   </div>
   {errors.email ? (
@@ -528,7 +537,10 @@ return () => {
                       className={errors.dob ? "error" : ""}
                       value={dob}
                       disabled={closed("dob")}
-                      onChange={(e) => setDob(e.target.value)}
+                      onChange={(e) => {
+                        setDob(e.target.value);
+                        if (errors.dob) setErrors((prev) => ({ ...prev, dob: undefined }));
+                      }}
                     />
                   </div>
                   {errors.dob ? <p className="field-error">{errors.dob}</p> : null}
@@ -571,6 +583,7 @@ return () => {
           // and do not show the previous text's results while the new ones load.
           if (selectedCompany || companyDetailsStatus !== "idle") clearCompanySelection();
           setCompanyName(e.target.value);
+          if (errors.companyName) setErrors((prev) => ({ ...prev, companyName: undefined }));
           setCompanyDropdownOpen(true);
           setCompanySuggestions([]);
           setCompanySearchError("");
@@ -696,7 +709,10 @@ return () => {
                       className={`${companyType ? "" : "placeholder-shown"}${errors.companyType ? " error" : ""}`}
                       value={companyType}
                       disabled={Boolean(locked.companyType) || closed("companyType")}
-                      onChange={(e) => setCompanyType(e.target.value)}
+                      onChange={(e) => {
+                        setCompanyType(e.target.value);
+                        if (errors.companyType) setErrors((prev) => ({ ...prev, companyType: undefined }));
+                      }}
                     >
                       <option value="" disabled>
                         Select a category
@@ -721,7 +737,10 @@ return () => {
                       className={`${country ? "" : "placeholder-shown"}${errors.country ? " error" : ""}`}
                       value={country}
                       disabled={Boolean(locked.country) || closed("country")}
-                      onChange={(e) => setCountry(e.target.value)}
+                      onChange={(e) => {
+                        setCountry(e.target.value);
+                        if (errors.country) setErrors((prev) => ({ ...prev, country: undefined }));
+                      }}
                     >
                       <option value="" disabled>
                         Select your country
@@ -809,7 +828,10 @@ return () => {
                     type="checkbox"
                     id="acc-agree"
                     checked={agree}
-                    onChange={(e) => setAgree(e.target.checked)}
+                    onChange={(e) => {
+                      setAgree(e.target.checked);
+                      if (errors.agree) setErrors((prev) => ({ ...prev, agree: undefined }));
+                    }}
                   />
                   <label htmlFor="acc-agree">
                     I agree to the <a href="/terms">Terms &amp; Conditions</a> and{" "}

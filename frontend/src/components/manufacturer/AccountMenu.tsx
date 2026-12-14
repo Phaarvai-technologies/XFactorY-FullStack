@@ -1,18 +1,20 @@
 "use client";
 
 import { useClerk, useUser } from "@clerk/nextjs";
-import { Lightbulb, LogOut, Settings } from "lucide-react";
+import { LayoutGrid, Lightbulb, LogOut, Settings } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useSavedIdentity } from "@/lib/auth/identity";
 import { withBase } from "@/lib/basePath";
+import { isPilotRole, WORKSPACES_PATH } from "@/lib/roles/portals";
 import { VISIONARY_FLOW_PATH } from "@/lib/visionary/paths";
 
 /**
  * Account menu for the dashboard's name button (same options and layout as the
  * account menu on the home page): signed-in user, "Manage account" (Clerk's account
  * settings) and "Sign out". Accounts that also hold the Visionary role get a link to
- * their Visionary projects. The trigger button itself is unchanged.
+ * their Visionary projects; accounts with a role in pilot get "All my roles" (the workspace
+ * page). The trigger button itself is unchanged.
  */
 export function AccountMenu({ children }: { children: ReactNode }) {
   const { user } = useUser();
@@ -22,6 +24,7 @@ export function AccountMenu({ children }: { children: ReactNode }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const identity = useSavedIdentity(open);
   const visionary = identity?.roles.includes("visionary") ?? false;
+  const pilotRoles = identity?.roles.some(isPilotRole) ?? false;
 
   useEffect(() => {
     if (!open) return;
@@ -92,6 +95,20 @@ export function AccountMenu({ children }: { children: ReactNode }) {
             >
               <Lightbulb size={16} aria-hidden="true" />
               Visionary projects
+            </button>
+          ) : null}
+          {pilotRoles ? (
+            <button
+              className="account-menu-item"
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                router.push(WORKSPACES_PATH);
+              }}
+            >
+              <LayoutGrid size={16} aria-hidden="true" />
+              All my roles
             </button>
           ) : null}
           <button

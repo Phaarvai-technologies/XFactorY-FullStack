@@ -49,11 +49,11 @@ describe("Sign-in test cases (server page)", () => {
     expect(redirects).toEqual(["/manufacturer/dashboard"]);
   });
 
-  it("XF-03 already signed in with onboarding return URL → manufacturer dashboard", async () => {
+  it("already signed in with onboarding return URL → home (not manufacturer dashboard)", async () => {
     const { default: SignInPage } = await import("@/app/sign-in/[[...sign-in]]/page");
     await expect(
       SignInPage({ searchParams: Promise.resolve({ redirect_url: "/onboarding/roles" }) }),
     ).rejects.toThrow("NEXT_REDIRECT");
-    expect(redirects).toEqual(["/manufacturer/dashboard"]);
+    expect(redirects).toEqual(["/"]);
   });
 });

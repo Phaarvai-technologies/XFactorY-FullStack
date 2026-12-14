@@ -43,6 +43,7 @@ export function StepIdea({
 }) {
   const visionaryApi = useVisionaryApi();
   const [saving, setSaving] = useState(false);
+  const pending = useRef(false);
   const [stored] = useState<Partial<VisionaryIdea>>(() =>
     fresh ? {} : (getVisionaryData().idea ?? {}),
   );
@@ -133,7 +134,7 @@ export function StepIdea({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (saving) return;
+    if (pending.current) return;
     const data = payload();
     const nextErrors = {
       project: !data.project,
@@ -147,6 +148,7 @@ export function StepIdea({
       document.getElementById(first === "industry" ? "msBtn" : first)?.focus();
       return;
     }
+    pending.current = true;
     setSaving(true);
     try {
       await visionaryApi.saveIdea(data, true, fresh); // PUT /visionary/project/idea
@@ -154,6 +156,7 @@ export function StepIdea({
     } catch (error) {
       onToast(errorMessage(error, "Couldn’t save your idea. Please try again."));
     } finally {
+      pending.current = false;
       setSaving(false);
     }
   }

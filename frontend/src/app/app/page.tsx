@@ -1,12 +1,22 @@
-import { PlaceholderPage } from "@/components/layout/PlaceholderPage";
+import type { Metadata } from "next";
+import { Footer } from "@/components/layout/Footer";
+import { Header } from "@/components/layout/Header";
+import { PilotStrip } from "@/components/layout/PilotStrip";
+import { WorkspaceHub } from "@/components/roles/WorkspaceHub";
+
+export const metadata: Metadata = {
+  title: "Your workspaces — XfactorY",
+};
 
 export default function AppHomePage() {
   return (
-    <PlaceholderPage
-      title="Your XfactorY workspace"
-      description="Authenticated home for discovery, engagement, and role-based workflows."
-      primaryHref="/onboarding/roles"
-      primaryLabel="Choose roles"
-    />
+    <>
+      <PilotStrip />
+      <Header />
+      <main className="app-shell">
+        <WorkspaceHub />
+      </main>
+      <Footer />
+    </>
   );
 }
