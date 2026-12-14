@@ -111,7 +111,7 @@ export function StepProfile({
                 <input
                   id="role"
                   name="role"
-                  maxLength={20}
+                  maxLength={120}
                   placeholder="e.g. Entrepreneur"
                   required
                   value={profile.role}

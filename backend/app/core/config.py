@@ -2,7 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from typing import Annotated
 
@@ -104,19 +104,21 @@ class Settings(BaseSettings):
     gemini_relay_url: str = ""
     gemini_relay_secret: str = ""
 
-    # TEMPORARY (testing only): VISIONARY_SHOW_UNVERIFIED_MANUFACTURERS=true lets every signed-up
-    # manufacturer match the Visionary's location and machines on "Find a Manufacturer" (approved or
-    # not, any % complete, Real or Demo) with "Select Manufacturer", each card saying why it would be
-    # hidden under the real rule; the "Not yet verified" imported listings (same city) can be
-    # selected too. Archived and
-    # suspended companies stay hidden. The real rule (app/core/eligibility.py) is approved + 100%
-    # complete + Real.
-    # OFF (testing phase ended 8 Dec 2026): Visionaries see only approved + 100% complete + Real
-    # manufacturers. Set VISIONARY_SHOW_UNVERIFIED_MANUFACTURERS=true on a test server only.
-    visionary_show_unverified_manufacturers: bool = False
-    # "Not yet verified" imported companies (public business records) listed under the verified
-    # matches, view-only. OFF: Visionaries see verified manufacturers only. Turn on with
-    # VISIONARY_SHOW_UNVERIFIED_LISTINGS=true if the team decides to show the directory again.
+    # Visibility rule (14 Dec 2026): Visionaries see only manufacturers that are admin-approved,
+    # 100% complete and Real (app/core/eligibility.py), on "Find a Manufacturer" and /explore.
+    #
+    # Testing mode, for a TEST server only: VISIONARY_TESTING_MODE=true lets every signed-up
+    # manufacturer (approved or not, any % complete, Real or Demo) and the imported "Not yet
+    # verified" companies match and be selected, each card saying why it would be hidden.
+    # It reads only VISIONARY_TESTING_MODE: the old name VISIONARY_SHOW_UNVERIFIED_MANUFACTURERS is
+    # ignored on purpose, because a leftover value of it (in a Render secret file or environment
+    # group) kept production in testing mode after the rule was switched on. The server logs a
+    # warning at startup while the old name is still set anywhere.
+    visionary_show_unverified_manufacturers: bool = Field(
+        False, validation_alias=AliasChoices("VISIONARY_TESTING_MODE"))
+    # "Not yet verified" imported companies listed view-only under the verified matches.
+    # OFF: Visionaries see verified manufacturers only. VISIONARY_SHOW_UNVERIFIED_LISTINGS=true
+    # turns the view-only list back on if the team decides to show the directory again.
     visionary_show_unverified_listings: bool = False
 
     # Admin email + password sign-in (`python -m app.admin_account create ...`).

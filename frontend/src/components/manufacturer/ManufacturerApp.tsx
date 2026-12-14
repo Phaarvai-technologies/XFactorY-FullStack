@@ -121,12 +121,17 @@ export type CompanyUpdateRequest = {
   reviewedAt: string | null;
 };
 
+export type MissingItem = { key: string; label: string; section: string };
+
 type ProfileProgress = {
   status: "draft" | "completed";
   currentStep: number;
   completedSteps: number[];
   resumeStep: number;
+  /** Same completeness the admin sees and the Visionary visibility rule uses (13 required items). */
   percentage: number;
+  /** Required items still missing (empty at 100%). */
+  missing?: MissingItem[];
   checklist: {
     companyDetailsDone: boolean;
     locationDone: boolean;
@@ -959,6 +964,7 @@ export function ManufacturerApp() {
             }
             state={state}
             pct={pct}
+            missing={profileProgress?.missing ?? []}
             flags={flags}
             onOpenProfileWizard={handleOpenProfileWizard}
             onFixCompanyDetails={canResubmit ? () => router.push(MANUFACTURER_ACCOUNT_PATH) : undefined}

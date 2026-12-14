@@ -82,6 +82,38 @@ async def wait_for_admin_notices() -> None:
         await asyncio.gather(*list(_notifying), return_exceptions=True)
 
 
+# The 13 required items of the completeness check (admin_manufacturer_overview r_* columns), in
+# the order the manufacturer fills them in, with the words shown to the manufacturer.
+REQUIRED_ITEMS = (
+    ("r_first_name", "First name", "account"),
+    ("r_last_name", "Last name", "account"),
+    ("r_contact", "Contact email or phone", "account"),
+    ("r_company_name", "Company name", "account"),
+    ("r_industry", "Industry", "account"),
+    ("r_account_country", "Country", "account"),
+    ("r_about", "About the company", "company"),
+    ("r_address", "Address", "location"),
+    ("r_city", "City", "location"),
+    ("r_location_country", "Country of the address", "location"),
+    ("r_certification", "At least one certification", "certifications"),
+    ("r_infrastructure", "Infrastructure details", "infrastructure"),
+    ("r_faq", "At least one FAQ", "faq"),
+)
+
+
+def missing_items(flags) -> list[dict]:
+    """[{key, label, section}] of the required items not done yet (empty when 100% complete)."""
+    if isinstance(flags, str):
+        try:
+            flags = json.loads(flags)
+        except ValueError:
+            flags = None
+    if not isinstance(flags, dict):
+        return []
+    return [{"key": k.removeprefix("r_"), "label": label, "section": section}
+            for k, label, section in REQUIRED_ITEMS if not flags.get(k)]
+
+
 def _status(machine: dict) -> str:
     if machine["status"] == "archived":
         return "Archived"
@@ -440,7 +472,13 @@ class ManufacturerService:
         profile_progress = {
             "status": status, "currentStep": current, "completedSteps": completed,
             "resumeStep": _first_incomplete(completed, 5) or 1,
-            "percentage": round(15 + sum(flags.values()) / 5 * 85),
+            # One number everywhere (14 Dec 2026): the same completeness the admin sees and the
+            # Visionary visibility rule uses (required items saved in the database). The old
+            # wizard-section estimate is only a fallback when the company has no overview row.
+            "percentage": (int(p["completeness"]) if p.get("completeness") is not None
+                           else round(15 + sum(flags.values()) / 5 * 85)),
+            # the required items still missing, e.g. [{"key": "faq", "label": "At least one FAQ", ...}]
+            "missing": missing_items(p.get("required_items")),
             "checklist": {"companyDetailsDone": flags["company"], "locationDone": flags["location"],
                           "certsDone": flags["certs"], "infraDone": flags["infra"], "faqDone": flags["faq"]},
         }

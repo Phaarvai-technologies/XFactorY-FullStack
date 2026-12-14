@@ -16,7 +16,7 @@ import {
 } from "@/lib/visionary/storage";
 import { addVisionaryRequest, getVisionaryData, setVisionaryDuration } from "@/lib/visionary/store";
 
-const DURATIONS = [
+export const DURATIONS = [
   ["1_week", "1 week"],
   ["2_weeks", "2 weeks"],
   ["1_month", "1 month"],

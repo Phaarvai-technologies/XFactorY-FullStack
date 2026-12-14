@@ -1,6 +1,7 @@
 "use client";
 
 import { FlowHeader } from "@/components/visionary/FlowChrome";
+import { DURATIONS } from "@/components/visionary/ManufacturingRequestForm";
 import type { VisionarySlide } from "@/lib/visionary/paths";
 import { TIMELINE_LABELS, initials } from "@/lib/visionary/storage";
 import { getVisionaryData, latestVisionaryRequest } from "@/lib/visionary/store";
@@ -27,7 +28,13 @@ export function RequestSubmitted({ onContinue }: { onContinue: (slide: Visionary
             ? `${Number(request.quantity.value).toLocaleString("en-IN")} units`
             : "",
         ],
+        ["Required duration", DURATIONS.find(([value]) => value === request.required_duration)?.[1] ?? ""],
+        [
+          "Budget",
+          request.budget?.amount ? `₹${Number(request.budget.amount).toLocaleString("en-IN")}` : "",
+        ],
         ["Timeline", TIMELINE_LABELS[request.timeline] || ""],
+        ["Additional requirements", request.additional_requirements || ""],
         ["Status", statusLabel(request.status)],
       ]
     : [];

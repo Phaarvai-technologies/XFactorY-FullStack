@@ -45,7 +45,9 @@ export function VisionaryOverview() {
     visionaryApi.load().then(
       (data) => {
         if (cancelled) return;
-        if (hasVisionaryDetails(data)) router.replace(VISIONARY_FLOW_PATH);
+        // Keep ?slide=… (e.g. "My Projects" links to /visionaries?slide=projects): without it the
+        // flow reopened the last screen used, such as the search results (14 Dec 2026).
+        if (hasVisionaryDetails(data)) router.replace(`${VISIONARY_FLOW_PATH}${window.location.search}`);
         else setChecked(true);
       },
       () => {

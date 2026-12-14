@@ -1,9 +1,13 @@
 // Manufacturer dashboard bell: messages from the XfactorY team. The popup appears once for anything
 // new; "Open notifications" shows the correction note, shared notes and edits and marks them read;
 // "Later" only hides the popup. Backend answers are shaped like GET /manufacturer/notifications.
-import { describe, it } from "vitest";
+import { beforeEach, describe, it } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { NotificationBell } from "@/components/manufacturer/NotificationBell";
+import { resetNotificationsCache } from "@/lib/manufacturer/notifications";
+
+// The page shares one copy of the notifications (dashboard + bell); each test starts empty.
+beforeEach(() => resetNotificationsCache());
 
 function assert(cond: unknown, msg: string) { if (!cond) throw new Error(msg); }
 const flush = () => act(async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0)); });
@@ -112,4 +116,17 @@ describe("Manufacturer notification bell", () => {
     assert(!screen.queryByRole("alertdialog") && !bell().querySelector(".dot"), "bad answer shown");
   });
 
+
+  it("Two users of the notifications on one page (dashboard + bell) share ONE request", async () => {
+    reset(quiet);
+    render(
+      <>
+        <NotificationBell onOpenProfile={() => undefined} />
+        <NotificationBell onOpenProfile={() => undefined} />
+      </>,
+    );
+    await flush();
+    const gets = sent.filter((r) => r.method === "GET" && r.url.endsWith("/manufacturer/notifications"));
+    assert(gets.length === 1, `expected 1 GET, got ${gets.length}`);
+  });
 });

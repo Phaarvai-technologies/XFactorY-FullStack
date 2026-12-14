@@ -76,7 +76,7 @@ async def current_admin(
         return await _password_admin(request, token, session, settings)
     actor = await current_actor(request, authorization, settings)
     # Registration rule (including recognition of accounts from before explicit registration).
-    await ensure_registered(session, settings, actor.clerk_user_id)
+    registered = await ensure_registered(session, settings, actor.clerk_user_id)
     row = (await session.execute(text("""
         SELECT id, email, first_name, last_name, display_name, status, registration_completed_at
         FROM users WHERE clerk_user_id=:c
@@ -97,7 +97,8 @@ async def current_admin(
         roles = await _active_roles(session, row.id)
     if not roles:
         raise HTTPException(403, "Admin access only. Ask an XfactorY administrator to grant you access.")
-    await _touch(session, row.id)
+    if registered.get("seen_stale", True):   # speed: "last seen" written at most every 5 minutes
+        await _touch(session, row.id)
     name = f"{row.first_name or ''} {row.last_name or ''}".strip() or row.display_name or str(row.email)
     return AdminContext(user_id=row.id, clerk_user_id=actor.clerk_user_id, email=str(row.email),
                         name=name, roles=tuple(roles))

@@ -57,6 +57,8 @@ async def test_new_company_pending_then_approved_unlocks_and_restores_details(cl
                                 o=org)) == 1
     admin_email = (await client.sql("""SELECT u.email::text FROM users u JOIN platform_role_assignments p
                                        ON p.user_id = u.id ORDER BY u.created_at DESC LIMIT 1"""))[0][0]
+    from app.services.manufacturer import wait_for_admin_notices
+    await wait_for_admin_notices()   # the notice is sent in the background (was flaky, 14 Dec 2026)
     mine = [m["Subject"] for m in outbox.to(admin_email)]
     assert f"New manufacturer application: Nova Cast {t}" in mine, mine
 

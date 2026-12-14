@@ -30,10 +30,33 @@ function valid(data: unknown): data is NotificationState {
   return !!data && Array.isArray((data as NotificationState).items);
 }
 
+/* One shared copy for the whole page (speed, 14 Dec 2026): the dashboard and the bell both use
+ * this hook, and each used to load GET /manufacturer/notifications on its own (two requests per
+ * page). Now a load already running, or finished in the last few seconds, is shared. */
+const SHARE_MS = 5_000;
+const shared: {
+  state: NotificationState;
+  listeners: Set<(s: NotificationState) => void>;
+  inflight: Promise<void> | null;
+  loadedAt: number;
+} = { state: EMPTY, listeners: new Set(), inflight: null, loadedAt: 0 };
+
+function publish(data: NotificationState) {
+  shared.state = data;
+  shared.listeners.forEach((listener) => listener(data));
+}
+
+/** Test helper: forget the shared copy (each test starts empty). */
+export function resetNotificationsCache() {
+  shared.state = EMPTY;
+  shared.inflight = null;
+  shared.loadedAt = 0;
+}
+
 /** Loads the manufacturer's notifications, refreshes every minute and when the tab gets focus. */
 export function useManufacturerNotifications() {
   const { getToken, isSignedIn } = useAuth();
-  const [state, setState] = useState<NotificationState>(EMPTY);
+  const [state, setState] = useState<NotificationState>(shared.state);
   const alive = useRef(true);
   // Keep the latest getToken without re-running the effects below when its identity changes.
   const tokenRef = useRef(getToken);
@@ -41,14 +64,36 @@ export function useManufacturerNotifications() {
     tokenRef.current = getToken;
   }, [getToken]);
 
+  useEffect(() => {
+    const listener = (s: NotificationState) => {
+      if (alive.current) setState(s);
+    };
+    shared.listeners.add(listener);
+    return () => {
+      shared.listeners.delete(listener);
+    };
+  }, []);
+
   const send = useCallback(async (path: string, init?: RequestInit) => {
     const token = await tokenRef.current();
     if (!token) return;
     const data = await api<NotificationState>(`/manufacturer/notifications${path}`, token, init);
-    if (alive.current && valid(data)) setState(data);
+    if (valid(data)) publish(data);
   }, []);
 
-  const refresh = useCallback(() => send("").catch(() => undefined), [send]);
+  const refresh = useCallback(() => {
+    if (shared.inflight) return shared.inflight;
+    if (Date.now() - shared.loadedAt < SHARE_MS) return Promise.resolve();
+    shared.inflight = send("")
+      .then(() => {
+        shared.loadedAt = Date.now();
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        shared.inflight = null;
+      });
+    return shared.inflight;
+  }, [send]);
 
   useEffect(() => {
     alive.current = true;
@@ -67,19 +112,20 @@ export function useManufacturerNotifications() {
   const markRead = useCallback(
     (ids?: string[]) => {
       // Show it as read right away; the server answer replaces it.
-      setState((s) => ({
+      const s = shared.state;
+      publish({
         ...s,
         popup: null,
         items: s.items.map((i) => (!ids || ids.includes(i.id) ? { ...i, read: true } : i)),
         unread: ids ? s.items.filter((i) => !i.read && !ids.includes(i.id)).length : 0,
-      }));
+      });
       return send("/read", { method: "POST", body: JSON.stringify(ids ? { ids } : {}) }).catch(() => undefined);
     },
     [send],
   );
 
   const popupSeen = useCallback(() => {
-    setState((s) => ({ ...s, popup: null }));
+    publish({ ...shared.state, popup: null });
     return send("/popup-seen", { method: "POST" }).catch(() => undefined);
   }, [send]);
 

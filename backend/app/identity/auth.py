@@ -88,11 +88,14 @@ async def get_actor(
     clerk_user_id = claims["sub"]
     row = await ensure_registered(session, settings, clerk_user_id, claims.get("sid"))
     user_id = row["id"]
-    await session.execute(text("""
-        UPDATE users SET last_seen_at=now()
-        WHERE id=:id AND (last_seen_at IS NULL OR last_seen_at < now() - interval '5 minutes')
-    """), {"id": user_id})
-    await session.commit()
+    # Speed (14 Dec 2026): "last seen" is written at most every 5 minutes. Before, every request
+    # sent this UPDATE and a COMMIT to the database (two extra round trips) even when nothing changed.
+    if row.get("seen_stale", True):
+        await session.execute(text("""
+            UPDATE users SET last_seen_at=now()
+            WHERE id=:id AND (last_seen_at IS NULL OR last_seen_at < now() - interval '5 minutes')
+        """), {"id": user_id})
+        await session.commit()
     # Clerk session-token v1 uses `org_id`, v2 uses `o.id`.
     organization_claim = claims.get("o")
     clerk_organization_id = claims.get("org_id")

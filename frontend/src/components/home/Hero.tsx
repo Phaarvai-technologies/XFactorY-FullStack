@@ -7,13 +7,12 @@ export function Hero() {
       <div className="wrap hero-grid">
         <div>
           <div className="eyebrow-row">
-            <span className="rule" /> Manufacturing ecosystem
+            <span className="rule" /> Verified factory capacity
           </div>
-          <h1 className="headline">Why own it, when you can make it.</h1>
+          <h1 className="headline">Factory capacity, verified and matched.</h1>
           <p className="sub">
-            XfactorY connects designers, manufacturers, suppliers and every partner in
-            between — so production capacity finds demand, and good ideas find a
-            factory floor.
+            XfactorY maps what factories can actually make, checks it on the ground, and
+            matches new work to spare machine capacity that is invisible today.
           </p>
           <div className="cta-row">
             {/* Only for signed-out visitors: any signed-in user is already registered,

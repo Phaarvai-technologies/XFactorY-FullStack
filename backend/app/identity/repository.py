@@ -166,3 +166,32 @@ async def manufacturer_account_exists(session: AsyncSession, user_id: UUID) -> b
         {"user_id": user_id},
     )
     return bool(result.scalar())
+
+
+async def identity_snapshot(session: AsyncSession, user_id: UUID) -> dict | None:
+    """/identity/me in ONE trip to the database (speed, 14 Dec 2026): the user row, the active
+    roles and whether the Manufacturer details form was saved. Same values as get_user_by_clerk_id,
+    get_roles and manufacturer_account_exists."""
+    row = (await session.execute(text("""
+        SELECT u.id, u.clerk_user_id, u.email, u.display_name, u.first_name, u.last_name,
+               u.phone, u.status, u.created_at, u.updated_at,
+               u.registration_completed_at, u.registration_method,
+               COALESCE((SELECT array_agg(r.role_selected ORDER BY r.selected_at)
+                         FROM marketplace_role_selections r
+                         WHERE r.user_id = u.id AND r.status = 'active'), '{}') AS _roles,
+               EXISTS (
+                 SELECT 1 FROM memberships m
+                 JOIN organizations o ON o.id = m.organization_id
+                 JOIN manufacturer_onboarding mo ON mo.organization_id = o.id
+                 WHERE m.user_id = u.id AND m.status = 'active'
+                   AND o.organization_type = 'manufacturer' AND o.status <> 'closed'
+                   AND mo.personal_information_completed
+               ) AS _account_exists
+        FROM users u WHERE u.id = :user_id
+    """), {"user_id": user_id})).mappings().one_or_none()
+    if row is None:
+        return None
+    data = dict(row)
+    roles = [DB_ROLE_TO_PERSONA.get(r, r) for r in data.pop("_roles") or []]
+    return {"user": data, "roles": sort_roles(list(dict.fromkeys(roles))),
+            "manufacturerAccountExists": bool(data.pop("_account_exists"))}

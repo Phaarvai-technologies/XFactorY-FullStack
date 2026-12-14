@@ -169,7 +169,7 @@ export function StepNeeds({
                   </button>
                 )}
               </div>
-              <p className="hint">Choose from the machines this manufacturer has available.</p>
+              <p className="hint">Choose the machines your product needs. We match them to manufacturers that have them.</p>
               <div className="machine-search">
                 <input
                   id="machine-search"

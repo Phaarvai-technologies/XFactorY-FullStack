@@ -126,11 +126,11 @@ describe("requester", () => {
     const submitted: AccountSubmission[] = [];
     render(<AccountScreen onBack={() => undefined} onAccountCreated={(s) => { submitted.push(s); }}
                           onSearchCompanies={async () => [result]} onLoadCompany={async () => details} />);
-    fireEvent.focus(screen.getByLabelText("Company name"));
-    fireEvent.change(screen.getByLabelText("Company name"), { target: { value: "ashok" } });
+    fireEvent.focus(screen.getByLabelText(/^Company name/));
+    fireEvent.change(screen.getByLabelText(/^Company name/), { target: { value: "ashok" } });
     fireEvent.click((await screen.findByText("Chennai, India")).closest("button")!);
     expect(await screen.findByText(/managed by another XfactorY user/)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Company name"), { target: { value: "Ashok Leyland Ltd" } });
+    fireEvent.change(screen.getByLabelText(/^Company name/), { target: { value: "Ashok Leyland Ltd" } });
     expect(screen.queryByText(/managed by another XfactorY user/)).toBeNull(); // selection dropped
   });
 

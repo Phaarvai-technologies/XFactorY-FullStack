@@ -12,8 +12,21 @@ from test_e2e_local import client  # noqa: F401  (shared fixture)
 pytestmark = pytest.mark.skipif(not os.environ.get("E2E_DATABASE_URL"), reason="E2E_DATABASE_URL not set")
 
 
+async def _settle() -> None:
+    """Wait for e-mails started in the background by earlier requests (welcome e-mail, new-application
+    notice to admins). They write to the database on their own sessions; counted during the
+    measured request they made this test fail at random on GitHub (14 Dec 2026)."""
+    import asyncio
+    from app.core import welcome
+    from app.services import manufacturer
+    pending = [t for t in (*welcome._running, *manufacturer._notifying) if not t.done()]
+    if pending:
+        await asyncio.gather(*pending, return_exceptions=True)
+
+
 async def _statements(client, path, headers):  # noqa: F811
     from app.core.database import engine
+    await _settle()
     seen = []
 
     def count(conn, cursor, statement, *args):

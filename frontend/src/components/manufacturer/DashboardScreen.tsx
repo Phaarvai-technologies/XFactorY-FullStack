@@ -24,6 +24,8 @@ export type DashboardPanel = "home" | "profile" | "machinery" | "availability" |
 type DashboardScreenProps = {
   state: ManufacturerState;
   pct: number;
+  /** Required items still missing, from the backend (what keeps the profile below 100%). */
+  missing?: { key: string; label: string }[];
   flags: ProfileCompletionFlags;
   onOpenProfileWizard: (jumpToNextIncomplete: boolean) => void;
   /** Set when XfactorY asked for corrections to the submitted company details. */
@@ -85,6 +87,7 @@ function dateKey(y: number, m: number, d: number) {
 export function DashboardScreen({
   state,
   pct,
+  missing = [],
   flags,
   onOpenProfileWizard,
   onFixCompanyDetails,
@@ -284,6 +287,12 @@ export function DashboardScreen({
                   );
                 })}
               </div>
+              {missing.length > 0 ? (
+                <p className="welcome-sub" data-testid="profile-missing">
+                  Still needed to reach 100% and be shown to Visionaries:{" "}
+                  <b>{missing.map((m) => m.label).join(", ")}</b>
+                </p>
+              ) : null}
               <div className="welcome-next-row">
                 <div className="welcome-next-text">
                   Next step: <b>{nextStepLabel}</b>

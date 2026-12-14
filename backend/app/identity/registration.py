@@ -133,7 +133,10 @@ async def registration_row(session: AsyncSession, clerk_user_id: str):
     """users row for the Clerk id with its registration fields, or None. Database errors
     propagate (callers must never read an outage as "not registered")."""
     result = await session.execute(text("""
-        SELECT id, status, registration_completed_at, registration_method, created_at
+        SELECT id, status, registration_completed_at, registration_method, created_at,
+               -- "last seen" is older than 5 minutes (get_actor updates it only then: no write,
+               -- and no extra trip to the database, on every other request)
+               (last_seen_at IS NULL OR last_seen_at < now() - interval '5 minutes') AS seen_stale
         FROM users WHERE clerk_user_id = :c
     """), {"c": clerk_user_id})
     return result.mappings().one_or_none()

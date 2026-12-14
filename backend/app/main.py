@@ -27,7 +27,28 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     await log_schema_status(engine)
+    _log_visibility_rule()
     yield
+
+
+def _log_visibility_rule() -> None:
+    """Says at startup which rule decides what Visionaries see, and warns about the retired setting
+    VISIONARY_SHOW_UNVERIFIED_MANUFACTURERS (ignored since 14 Dec 2026) wherever it is still set."""
+    import os
+    log = logging.getLogger("xy.visibility")
+    mode = "TESTING (every manufacturer)" if settings.visionary_show_unverified_manufacturers else \
+        "verified only (approved + 100% complete + Real)"
+    log.info("Visionary visibility rule: %s", mode)
+    retired = "VISIONARY_SHOW_UNVERIFIED_MANUFACTURERS"
+    in_file = False
+    try:
+        from app.core.config import ENV_FILE
+        in_file = ENV_FILE.exists() and retired in ENV_FILE.read_text(encoding="utf-8", errors="ignore").upper()
+    except OSError:
+        pass
+    if any(k.upper() == retired for k in os.environ) or in_file:
+        log.warning("%s is set (environment%s) but no longer used: delete it. Testing mode is now "
+                    "VISIONARY_TESTING_MODE (test servers only).", retired, " / backend .env file" if in_file else "")
 
 
 # The interactive API docs list every endpoint: available in development only.

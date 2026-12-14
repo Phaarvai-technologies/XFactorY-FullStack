@@ -5,8 +5,8 @@ export function HowItWorksBand() {
         <div>
           <h3>Not sure where you fit yet?</h3>
           <p>
-            Walk through a two-minute overview of how XfactorY matches personas, before
-            you create an account.
+            See how a factory&apos;s capability is mapped, verified and matched to new work,
+            before you create an account.
           </p>
         </div>
         <a className="btn btn-ghost" href="#how-it-works">

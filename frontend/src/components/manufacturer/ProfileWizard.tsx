@@ -400,7 +400,7 @@ export function ProfileWizard({
       title="Company & Facility Profile"
       badge={`${pct}% complete`}
       stepLabel={`Step ${step} of ${EPIC2_TOTAL}`}
-      progressPct={`${Math.round((doneCount / EPIC2_TOTAL) * 100)}% Complete`}
+      progressPct={`${doneCount} of ${EPIC2_TOTAL} sections done`}
       total={EPIC2_TOTAL}
       step={step}
       footer={

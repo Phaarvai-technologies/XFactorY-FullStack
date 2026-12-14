@@ -13,8 +13,10 @@ async def _summary(session: AsyncSession, actor: ActorContext) -> dict:
 
 
 async def read_identity(session: AsyncSession, actor: ActorContext) -> dict:
-    user = await repository.get_user_by_clerk_id(session, actor.clerk_user_id)
-    return {"user": dict(user) if user else None, **await _summary(session, actor)}
+    snapshot = await repository.identity_snapshot(session, actor.user_id)
+    if snapshot is not None:
+        return snapshot
+    return {"user": None, **await _summary(session, actor)}
 
 
 async def update_roles(session: AsyncSession, actor: ActorContext, payload: RoleUpdate) -> dict:

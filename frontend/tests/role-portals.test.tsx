@@ -42,7 +42,7 @@ const PILOTS: [PersonaId, string][] = [
   ["vendor", "Welcome to XFactorY Vendor Portal"],
   ["logistics_provider", "Welcome to XFactorY Logistics Provider Portal"],
   ["labour_supplier", "Welcome to XFactorY Labour Supplier Portal"],
-  ["legal_writer", "Welcome to XFactorY Legal Services Portal"],
+  ["legal_writer", "Welcome to XFactorY Legal Writer / Auditor Portal"],
   ["investor", "Welcome to XFactorY Investor Portal"],
   ["market_lead", "Welcome to XFactorY Market Lead Portal"],
 ];

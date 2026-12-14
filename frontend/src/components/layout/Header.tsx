@@ -1,10 +1,13 @@
 "use client";
 
 import { UserButton, useAuth } from "@clerk/nextjs";
-import { Menu, X } from "lucide-react";
+import { Factory, FolderKanban, Menu, X } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Logo } from "@/components/layout/Logo";
 import { Button } from "@/components/ui/Button";
+import { MANUFACTURER_DASHBOARD_PATH } from "@/lib/auth/manufacturerAccess";
+import { VISIONARY_FLOW_PATH } from "@/lib/visionary/paths";
 
 /** One UserButton instance: two mounts race and can hide the avatar after back navigation. */
 const USER_BUTTON_APPEARANCE = {
@@ -20,6 +23,7 @@ const USER_BUTTON_APPEARANCE = {
  */
 export function Header() {
   const { isLoaded, isSignedIn } = useAuth();
+  const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   function closeMobile() {
@@ -29,7 +33,22 @@ export function Header() {
   const authControls = !isLoaded ? (
     <span className="header-auth-slot" aria-hidden="true" />
   ) : isSignedIn ? (
-    <UserButton appearance={USER_BUTTON_APPEARANCE} userProfileMode="modal" />
+    <UserButton appearance={USER_BUTTON_APPEARANCE} userProfileMode="modal">
+      {/* Way back to your work from any page (14 Dec 2026): the menu had only Manage account
+          and Sign out. Next's router keeps the site's base path. */}
+      <UserButton.MenuItems>
+        <UserButton.Action
+          label="Manufacturer dashboard"
+          labelIcon={<Factory size={16} />}
+          onClick={() => router.push(MANUFACTURER_DASHBOARD_PATH)}
+        />
+        <UserButton.Action
+          label="My Projects"
+          labelIcon={<FolderKanban size={16} />}
+          onClick={() => router.push(`${VISIONARY_FLOW_PATH}?slide=projects`)}
+        />
+      </UserButton.MenuItems>
+    </UserButton>
   ) : (
     <>
       <Button href="/sign-in" variant="text">

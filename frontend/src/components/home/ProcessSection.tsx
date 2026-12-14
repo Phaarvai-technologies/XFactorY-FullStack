@@ -1,28 +1,28 @@
 const STEPS = [
   {
     num: "01",
-    title: "Describe a need",
-    desc: "Capture what you want to make or the capability you can offer.",
+    title: "Guided walkthrough",
+    desc: "A factory team member films the shop floor with a phone, following guided prompts in their own language.",
   },
   {
     num: "02",
-    title: "Discover capabilities",
-    desc: "Explore manufacturers, vendors, and supporting partners.",
+    title: "Computer vision",
+    desc: "The footage is read to identify machines and nameplates, and each machine is matched to what it can do.",
   },
   {
     num: "03",
-    title: "Find relevant matches",
-    desc: "See explainable recommendations based on fit factors.",
+    title: "Human verification",
+    desc: "Our team checks the record against the footage and with the factory before anything goes live.",
   },
   {
     num: "04",
-    title: "Engage",
-    desc: "Start controlled conversations with the right participants.",
+    title: "Privacy layer",
+    desc: "Only verified capability and availability are published, as the factory agrees. No production data or designs.",
   },
   {
     num: "05",
-    title: "Collaborate",
-    desc: "Share information deliberately and move work forward.",
+    title: "Matched",
+    desc: "A new requirement is matched to verified capability and availability, including nearby units in the cluster.",
   },
 ] as const;
 
@@ -31,10 +31,10 @@ export function ProcessSection() {
     <section className="process" id="how-it-works">
       <div className="wrap">
         <div className="section-head">
-          <h2>From idea to opportunity</h2>
+          <h2>Verified on the ground, not self-declared</h2>
           <p className="desc">
-            XfactorY helps participants discover the right capabilities, connect with
-            relevant participants, and move conversations forward.
+            A capability appears on XfactorY only after it has been through every step.
+            That is the difference between XfactorY and a listing site.
           </p>
         </div>
 

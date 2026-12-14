@@ -29,7 +29,11 @@ async def test_company_profile_saves_every_step(client):
     assert (await client.post("/manufacturer/account", json=ACCOUNT)).status_code == 201
     await approve_user(client)
     p = (await client.get("/manufacturer/bootstrap")).json()["profileProgress"]
-    assert p["completedSteps"] == [] and p["resumeStep"] == 1 and p["status"] == "draft" and p["percentage"] == 15
+    # one completeness everywhere (14 Dec 2026): the admin's 13 required items; the account form
+    # already filled 6 of them (names, contact, company, industry, country) -> 46%
+    assert p["completedSteps"] == [] and p["resumeStep"] == 1 and p["status"] == "draft" and p["percentage"] == 46
+    assert [m["key"] for m in p["missing"]] == ["about", "address", "city", "location_country",
+                                                 "certification", "infrastructure", "faq"]
 
     # Step 1 (Get started) -> the draft progress record is created
     p = (await step(client, {"progress": {"step": 1, "completed": True}}))["profileProgress"]
@@ -49,7 +53,7 @@ async def test_company_profile_saves_every_step(client):
                                "progress": {"step": 2, "completed": True}})
     assert body["profileData"]["company"]["about"] == "Precision parts"
     assert body["profileProgress"]["completedSteps"] == [1, 2] and body["profileProgress"]["resumeStep"] == 3
-    assert body["profileProgress"]["percentage"] == 32 and body["profileProgress"]["checklist"]["companyDetailsDone"]
+    assert body["profileProgress"]["percentage"] == 54 and body["profileProgress"]["checklist"]["companyDetailsDone"]
 
     # Skip step 3: position saved, step NOT completed; resume still points at it
     p = (await step(client, {"progress": {"step": 3, "completed": False}}))["profileProgress"]
@@ -73,6 +77,7 @@ async def test_company_profile_saves_every_step(client):
     await asyncio.gather(*(client.patch("/manufacturer/profile", json=loc) for _ in range(3)))
     p = (await client.get("/manufacturer/bootstrap")).json()["profileProgress"]
     assert sorted(p["completedSteps"]) == [1, 2, 3, 4, 5] and p["status"] == "completed" and p["percentage"] == 100
+    assert p["missing"] == []
     assert await count(client, f"SELECT count(*) FROM manufacturer_form_progress WHERE organization_id={ORG}") == 1
     assert await count(client, f"SELECT count(*) FROM facilities WHERE organization_id={ORG} AND is_headquarters") == 1
     row = await client.sql(f"""SELECT completion_percentage, location_completed FROM manufacturer_onboarding

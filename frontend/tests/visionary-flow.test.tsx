@@ -271,7 +271,7 @@ describe("Visionary stage and AI guide flow", () => {
 
     expect(screen.getByText("Machine")).toBeInTheDocument();
     expect(
-      screen.getByText("Choose from the machines this manufacturer has available."),
+      screen.getByText("Choose the machines your product needs. We match them to manufacturers that have them."),
     ).toBeInTheDocument();
 
     const cncPill = screen.getByRole("button", { name: /CNC Machining/i });

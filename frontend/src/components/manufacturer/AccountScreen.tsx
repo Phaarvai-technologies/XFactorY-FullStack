@@ -429,8 +429,8 @@ return () => {
               signing up.
             </p>
             <p className="account-required-note">
-              Only the fields marked as required are needed to continue — everything
-              else can be added later.
+              Only the fields marked * are needed to continue — everything else can be
+              added later.
             </p>
             {fixOnly ? (
               <p className="account-required-note">
@@ -449,7 +449,9 @@ return () => {
               </div>
               <div className="form-grid">
                 <div>
-                  <label htmlFor="acc-first">First name</label>
+                  <label htmlFor="acc-first">
+                    First name <span className="required">*</span>
+                  </label>
                   <div className="account-input-wrap">
                     <span className="input-icon">
                       <UserIcon size={16} />
@@ -472,7 +474,9 @@ return () => {
                   ) : null}
                 </div>
                 <div>
-                  <label htmlFor="acc-last">Last name</label>
+                  <label htmlFor="acc-last">
+                    Last name <span className="required">*</span>
+                  </label>
                   <div className="account-input-wrap">
                     <span className="input-icon">
                       <UserIcon size={16} />
@@ -557,7 +561,9 @@ return () => {
               </div>
               <div className="form-grid">
                 <div className="col-span-2">
-  <label htmlFor="acc-company">Company name</label>
+  <label htmlFor="acc-company">
+                    Company name <span className="required">*</span>
+                  </label>
 
   <div
     className="company-search-container"
@@ -699,7 +705,9 @@ return () => {
   ) : null}
 </div>
                 <div>
-                  <label htmlFor="acc-company-type">Company type / category</label>
+                  <label htmlFor="acc-company-type">
+                    Company type / category <span className="required">*</span>
+                  </label>
                   <div className="account-input-wrap">
                     <span className="input-icon">
                       <CategoryIcon size={16} />
@@ -727,7 +735,9 @@ return () => {
                   ) : null}
                 </div>
                 <div>
-                  <label htmlFor="acc-country">Country / location</label>
+                  <label htmlFor="acc-country">
+                    Country / location <span className="required">*</span>
+                  </label>
                   <div className="account-input-wrap">
                     <span className="input-icon">
                       <GlobeIcon size={16} />

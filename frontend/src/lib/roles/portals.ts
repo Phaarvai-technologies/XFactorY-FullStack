@@ -82,9 +82,9 @@ export const ROLE_PORTALS: Record<PersonaId, RolePortal> = {
   legal_writer: {
     role: "legal_writer",
     name: "Legal Writer / Auditor",
-    portalName: "Legal Services",
+    portalName: "Legal Writer / Auditor",
     status: "pilot",
-    portalLabel: "Legal Services Portal",
+    portalLabel: "Legal Writer / Auditor Portal",
     portalPath: "/legal-services/dashboard",
     explorePath: "/explore/legal-auditor",
   },
