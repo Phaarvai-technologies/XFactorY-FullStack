@@ -5,6 +5,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.core.server_timing import ServerTiming, install as install_timing
+
 from app.api.routes.admin import router as admin_router
 from app.api.routes.admin_auth import router as admin_auth_router
 from app.api.routes.identity import router as identity_router
@@ -58,12 +60,16 @@ app = FastAPI(title="XY Factory API", version="1.2.0", lifespan=lifespan,
               docs_url="/docs" if _docs else None, redoc_url="/redoc" if _docs else None,
               openapi_url="/openapi.json" if _docs else None)
 
+install_timing(engine)
+
+
 def install_middleware(target: FastAPI, cfg) -> None:
     """Middleware order (the last added runs first): CORS is the OUTERMOST layer, so every response
     the browser receives - including a gateway refusal or an unexpected server error - carries the
     CORS headers, and preflight (OPTIONS) requests are answered before anything else. Otherwise the
     browser hides the real status behind "No 'Access-Control-Allow-Origin' header"."""
     target.add_middleware(JsonServerErrors)  # unexpected errors -> JSON 500 (inside CORS)
+    target.add_middleware(ServerTiming)      # Server-Timing header + slow-request log
     if cfg.gateway_shared_secret:
         # requests that did not come through the API gateway stop here (still with CORS headers)
         target.add_middleware(GatewayGuard, secret=cfg.gateway_shared_secret)
@@ -73,6 +79,7 @@ def install_middleware(target: FastAPI, cfg) -> None:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["Server-Timing"],
     )
     cors_log = logging.getLogger("xy.cors")
     cors_log.info("CORS allowed origins: %s", ", ".join(cfg.cors_origins) or "(none)")
