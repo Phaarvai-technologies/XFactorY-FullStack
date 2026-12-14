@@ -116,21 +116,29 @@ async def _password_admin(request: Request, token: str, session: AsyncSession, s
     found = await accounts.resolve(session, settings, token)
     if found is None:
         raise HTTPException(401, "Your admin session has ended. Please sign in again.")
+    # Speed (14 Dec 2026): the user, the admin roles, the "change your password" flag and whether
+    # "last seen" is due come in ONE query (were 3 queries plus a "last seen" write on every request).
     row = (await session.execute(text("""
-        SELECT id, clerk_user_id, email, first_name, last_name, display_name, status FROM users WHERE id=:u
-    """), {"u": found["user_id"]})).first()
+        SELECT u.id, u.clerk_user_id, u.email, u.first_name, u.last_name, u.display_name, u.status,
+               ARRAY(SELECT platform_role FROM platform_role_assignments
+                     WHERE user_id = u.id AND status = 'active' AND revoked_at IS NULL
+                     ORDER BY granted_at) AS roles,
+               (SELECT must_change_password FROM admin_accounts WHERE id = :a) AS must_change,
+               (u.last_seen_at IS NULL OR u.last_seen_at < now() - interval '5 minutes') AS seen_stale
+        FROM users u WHERE u.id = :u
+    """), {"u": found["user_id"], "a": found["account_id"]})).first()
     if row is None or row.status != "active":
         await accounts.logout(session, token)
         raise HTTPException(403, "This account has been suspended.")
-    roles = await _active_roles(session, row.id)
+    roles = [r for r in (row.roles or []) if r in ADMIN_ROLES]
     if not roles:
         raise HTTPException(403, "Admin access only. Ask an XfactorY administrator to grant you access.")
     request.state.clerk_user_id = row.clerk_user_id
-    must_change = bool(await session.scalar(text(
-        "SELECT must_change_password FROM admin_accounts WHERE id=:a"), {"a": found["account_id"]}))
+    must_change = bool(row.must_change)
     if must_change and not request.url.path.endswith(PASSWORD_CHANGE_ALLOWED):
         raise HTTPException(403, "Please change your temporary password before continuing.")
-    await _touch(session, row.id)
+    if row.seen_stale:
+        await _touch(session, row.id)
     name = f"{row.first_name or ''} {row.last_name or ''}".strip() or row.display_name or str(row.email)
     return AdminContext(user_id=row.id, clerk_user_id=row.clerk_user_id, email=str(row.email), name=name,
                         roles=tuple(roles), auth_method="password", account_id=found["account_id"],

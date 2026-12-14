@@ -162,45 +162,67 @@ class AdminRepository:
 
     # ------------------------------------------------------------------ overview (XY-ADMIN-02)
     async def overview(self) -> dict:
-        cards = await self.row("""
+        """Speed (14 Dec 2026): the large admin_manufacturer_overview view is worked out ONCE (was 4
+        times, ~0.7 s each live): one statement gives the cards and the ids of the three short lists,
+        a second one reads the full rows of those few companies only."""
+        attention_where = """record_type='REAL' AND (
+              review_status IN ('SUBMITTED','NEEDS_CORRECTION')
+              OR (review_status='IN_PROGRESS' AND coalesce(last_updated, registered_at) < now() - interval '7 days')
+              OR (review_status='NOT_STARTED' AND registered_at < now() - interval '3 days'))"""
+        head = await self.row(f"""
+            WITH v AS MATERIALIZED (
+              SELECT organization_id, record_type, completeness, review_status, registered_at, last_updated
+              FROM admin_manufacturer_overview WHERE NOT is_archived
+            )
             SELECT
               (SELECT count(*) FROM users u WHERE u.status<>'deactivated' AND u.clerk_user_id NOT LIKE 'local-admin:%'
                  AND NOT EXISTS (SELECT 1 FROM platform_role_assignments pa WHERE pa.user_id=u.id
                                  AND pa.status='active' AND pa.revoked_at IS NULL)) AS total_users,
-              count(*) FILTER (WHERE record_type='REAL') AS total_manufacturers,
-              count(*) FILTER (WHERE record_type='REAL' AND completeness=100) AS completed,
-              count(*) FILTER (WHERE record_type='REAL' AND completeness<100) AS incomplete,
-              count(*) FILTER (WHERE record_type='REAL' AND review_status='SUBMITTED') AS awaiting_review,
-              count(*) FILTER (WHERE record_type IN ('DEMO','TEST')) AS test_demo,
+              (SELECT count(*) FROM v WHERE record_type='REAL') AS total_manufacturers,
+              (SELECT count(*) FROM v WHERE record_type='REAL' AND completeness=100) AS completed,
+              (SELECT count(*) FROM v WHERE record_type='REAL' AND completeness<100) AS incomplete,
+              (SELECT count(*) FROM v WHERE record_type='REAL' AND review_status='SUBMITTED') AS awaiting_review,
+              (SELECT count(*) FROM v WHERE record_type IN ('DEMO','TEST')) AS test_demo,
               (SELECT count(DISTINCT clerk_user_id) FROM user_activity_events
-                WHERE kind='error' AND created_at > now() - interval '7 days') AS open_support_issues
-            FROM admin_manufacturer_overview WHERE NOT is_archived
+                WHERE kind='error' AND created_at > now() - interval '7 days') AS open_support_issues,
+              ARRAY(SELECT organization_id FROM v WHERE record_type='REAL'
+                    ORDER BY registered_at DESC LIMIT 6) AS recent_ids,
+              ARRAY(SELECT organization_id FROM v WHERE record_type='REAL'
+                    ORDER BY last_updated DESC NULLS LAST LIMIT 6) AS updated_ids,
+              ARRAY(SELECT organization_id FROM v WHERE {attention_where}
+                    ORDER BY (review_status='SUBMITTED') DESC, coalesce(last_updated, registered_at) ASC
+                    LIMIT 10) AS attention_ids
         """)
-        recent = await self.rows(f"""
-            SELECT {LIST_COLUMNS} FROM admin_manufacturer_overview
-            WHERE NOT is_archived AND record_type='REAL' ORDER BY registered_at DESC LIMIT 6
-        """)
-        updated = await self.rows(f"""
-            SELECT {LIST_COLUMNS} FROM admin_manufacturer_overview
-            WHERE NOT is_archived AND record_type='REAL' ORDER BY last_updated DESC NULLS LAST LIMIT 6
-        """)
-        attention = await self.rows(f"""
-            SELECT {LIST_COLUMNS},
-              CASE
-                WHEN review_status='SUBMITTED' AND assigned_admin_user_id IS NULL THEN 'Submitted - no reviewer assigned'
-                WHEN review_status='SUBMITTED' THEN 'Submitted - awaiting review'
-                WHEN review_status='NEEDS_CORRECTION' THEN 'Waiting for the manufacturer''s corrections'
-                WHEN review_status='IN_PROGRESS' THEN 'Onboarding stalled for over 7 days'
-                ELSE 'Registered but onboarding not started'
-              END AS attention_reason
-            FROM admin_manufacturer_overview
-            WHERE NOT is_archived AND record_type='REAL' AND (
-              review_status IN ('SUBMITTED','NEEDS_CORRECTION')
-              OR (review_status='IN_PROGRESS' AND coalesce(last_updated, registered_at) < now() - interval '7 days')
-              OR (review_status='NOT_STARTED' AND registered_at < now() - interval '3 days'))
-            ORDER BY (review_status='SUBMITTED') DESC, coalesce(last_updated, registered_at) ASC LIMIT 10
-        """)
-        return {"cards": cards, "recent": recent, "updated": updated, "attention": attention}
+        cards = {k: head[k] for k in ("total_users", "total_manufacturers", "completed", "incomplete",
+                                       "awaiting_review", "test_demo", "open_support_issues")}
+        order = {"recent": list(head["recent_ids"] or []), "updated": list(head["updated_ids"] or []),
+                 "attention": list(head["attention_ids"] or [])}
+        ids = list(dict.fromkeys(order["recent"] + order["updated"] + order["attention"]))
+        found = {}
+        if ids:
+            for r in await self.rows(f"""
+                SELECT {LIST_COLUMNS},
+                  CASE
+                    WHEN review_status='SUBMITTED' AND assigned_admin_user_id IS NULL THEN 'Submitted - no reviewer assigned'
+                    WHEN review_status='SUBMITTED' THEN 'Submitted - awaiting review'
+                    WHEN review_status='NEEDS_CORRECTION' THEN 'Waiting for the manufacturer''s corrections'
+                    WHEN review_status='IN_PROGRESS' THEN 'Onboarding stalled for over 7 days'
+                    ELSE 'Registered but onboarding not started'
+                  END AS attention_reason
+                FROM admin_manufacturer_overview WHERE organization_id = ANY(CAST(:ids AS uuid[]))
+            """, {"ids": [str(i) for i in ids]}):
+                found[str(r["organization_id"])] = r
+
+        def pick(key: str, with_reason: bool) -> list[dict]:
+            out = []
+            for i in order[key]:
+                r = found.get(str(i))
+                if r is not None:
+                    out.append(r if with_reason else {k: v for k, v in r.items() if k != "attention_reason"})
+            return out
+
+        return {"cards": cards, "recent": pick("recent", False), "updated": pick("updated", False),
+                "attention": pick("attention", True)}
 
     # ------------------------------------------------------------------ manufacturers (XY-ADMIN-04)
     def _filters(self, f: dict) -> tuple[list[str], dict]:
@@ -256,21 +278,35 @@ class AdminRepository:
         return (("WHERE " + " AND ".join(where)) if where else ""), p
 
     async def manufacturers(self, f: dict, page: int, page_size: int, sort: str) -> dict:
-        clause, p = self._list_where(f)
+        """Speed (14 Dec 2026): the large view is worked out once per page (was twice, plus the
+        filter lists): one statement gives the All / Real / Demo counts and the ids of the page in
+        the chosen order; a second one reads the full rows of those 25 companies only."""
         # All / Real / Demo tabs: counts for every type with the other filters applied (the tab
         # itself, i.e. the record_type filter, is ignored so each tab shows its own number).
-        count_clause, count_p = self._list_where({**f, "record_type": None})
-        by_type = await self.rows(f"""SELECT record_type, count(*) AS n FROM admin_manufacturer_overview
-                                      {count_clause} GROUP BY record_type""", count_p)
-        record_type_counts = {t: 0 for t in RECORD_TYPES}
-        record_type_counts.update({r["record_type"]: r["n"] for r in by_type if r["record_type"] in record_type_counts})
-        # The total comes from the same counts (speed, 14 Dec 2026: one pass over the view less).
+        count_clause, p = self._list_where({**f, "record_type": None})
         chosen = [t for t in (f.get("record_type") or []) if t in RECORD_TYPES]
-        total = sum(int(r["n"]) for r in by_type if not chosen or r["record_type"] in chosen)
-        rows = await self.rows(f"""
-            SELECT {LIST_COLUMNS} FROM admin_manufacturer_overview {clause}
-            ORDER BY {SORTS.get(sort, SORTS['updated'])} LIMIT :limit OFFSET :offset
-        """, {**p, "limit": page_size, "offset": (page - 1) * page_size})
+        head = await self.row(f"""
+            WITH v AS MATERIALIZED (
+              SELECT organization_id, record_type, company_name, completeness, registered_at, last_updated
+              FROM admin_manufacturer_overview {count_clause}
+            )
+            SELECT (SELECT coalesce(json_object_agg(record_type, n), '{{}}'::json)
+                      FROM (SELECT record_type, count(*) AS n FROM v GROUP BY record_type) c) AS by_type,
+                   ARRAY(SELECT organization_id FROM v
+                         WHERE {"record_type = ANY(:chosen)" if chosen else "true"}
+                         ORDER BY {SORTS.get(sort, SORTS['updated'])}, organization_id   -- stable pages
+                         LIMIT :limit OFFSET :offset) AS page_ids
+        """, {**p, "chosen": chosen, "limit": page_size, "offset": (page - 1) * page_size})
+        by_type = head["by_type"] if isinstance(head["by_type"], dict) else json.loads(head["by_type"] or "{}")
+        record_type_counts = {t: int(by_type.get(t, 0)) for t in RECORD_TYPES}
+        total = sum(int(n) for t, n in by_type.items() if not chosen or t in chosen)
+        ids = [str(i) for i in (head["page_ids"] or [])]
+        rows = []
+        if ids:
+            by_id = {str(r["organization_id"]): r for r in await self.rows(
+                f"SELECT {LIST_COLUMNS} FROM admin_manufacturer_overview WHERE organization_id = ANY(CAST(:ids AS uuid[]))",
+                {"ids": ids})}
+            rows = [by_id[i] for i in ids if i in by_id]
         facets = await self._facets()
         return {"total": total, "rows": rows, "facets": facets, "recordTypeCounts": record_type_counts}
 
@@ -542,21 +578,26 @@ class AdminRepository:
             where.append("mf.review_status = :onb")
             p["onb"] = f["onboarding_status"]
         # Real / demo counts under the other filters, so the Data filter can show both numbers.
+        # Speed (14 Dec 2026): ONE statement for the counts and the page. The user list (with each
+        # user's company from the large admin_manufacturer_overview view) is worked out once and
+        # reused, instead of once for the counts and again for the page (~2 s each live).
         base = ("WHERE " + " AND ".join(where)) if where else ""
-        counts = (await self.db.execute(text(f"""
-            SELECT count(*) FILTER (WHERE coalesce(t.record_type, 'REAL') = 'REAL'
-                                      AND t.user_record_type = 'REAL') AS n_real,
-                   count(*) FILTER (WHERE t.record_type IN ('DEMO', 'TEST')
-                                       OR t.user_record_type IN ('DEMO', 'TEST')) AS n_demo,
-                   count(*) AS n_all
-            FROM ({self.USER_SELECT} {base}) t"""), p)).mappings().one()
-        counts = {k: int(counts[f"n_{k}"]) for k in DATA_SCOPES}
         data = f.get("data") if f.get("data") in DATA_SCOPES else "all"
-        if data in USER_DATA_SQL:
-            where.append(USER_DATA_SQL[data])
-        clause = "WHERE " + " AND ".join(where)
-        rows = await self.rows(f"{self.USER_SELECT} {clause} ORDER BY u.created_at DESC LIMIT :limit OFFSET :offset",
-                               {**p, "limit": page_size, "offset": (page - 1) * page_size})
+        scope = {"real": "coalesce(t.record_type, 'REAL') = 'REAL' AND t.user_record_type = 'REAL'",
+                 "demo": "(t.record_type IN ('DEMO', 'TEST') OR t.user_record_type IN ('DEMO', 'TEST'))"}
+        sql = f"""
+            WITH t AS MATERIALIZED ({self.USER_SELECT} {base}),
+            c AS (SELECT count(*) FILTER (WHERE {scope['real']}) AS n_real,
+                         count(*) FILTER (WHERE {scope['demo']}) AS n_demo,
+                         count(*) AS n_all FROM t)
+            SELECT t.*, c.n_real AS _n_real, c.n_demo AS _n_demo, c.n_all AS _n_all
+            FROM c LEFT JOIN LATERAL (
+              SELECT * FROM t {("WHERE " + scope[data]) if data in scope else ""}
+              ORDER BY created_at DESC LIMIT :limit OFFSET :offset
+            ) t ON true"""
+        found = await self.rows(sql, {**p, "limit": page_size, "offset": (page - 1) * page_size})
+        counts = {k: int(found[0][f"_n_{k}"] or 0) for k in DATA_SCOPES} if found else dict.fromkeys(DATA_SCOPES, 0)
+        rows = [{k: v for k, v in r.items() if not k.startswith("_n_")} for r in found if r.get("id") is not None]
         rows = await self._attach_companies(rows)
         return {"total": counts[data], "rows": rows, "data_counts": counts}
 
@@ -803,8 +844,19 @@ class AdminRepository:
         p = {"from": date_from, "to": date_to}
         rng = ("(CAST(:from AS date) IS NULL OR registered_at >= CAST(:from AS date)) AND "
                "(CAST(:to AS date) IS NULL OR registered_at < CAST(:to AS date) + 1)")
+        # Speed (14 Dec 2026): the large view is worked out ONCE into a temporary table that lives
+        # only for this request (dropped when the transaction ends); the summaries below read that
+        # table instead of working out the view ten times (~4 s live).
+        cols = ", ".join(["registered_at", "record_type", "completeness", "industry", "country", "major_process",
+                          "referral_source", "review_status", "entry_source"]
+                         + [c for c, _, _ in REQUIRED_FIELDS])
+        await self.db.execute(text("DROP TABLE IF EXISTS pg_temp.admin_analytics_rows"))
+        await self.db.execute(text(f"""
+            CREATE TEMP TABLE admin_analytics_rows ON COMMIT DROP AS
+            SELECT {cols} FROM admin_manufacturer_overview WHERE NOT is_archived AND {rng}
+        """), p)
         types = "" if include_test else "AND record_type='REAL'"
-        scope = f"NOT is_archived {types} AND {rng}"
+        scope = f"true {types}"
         totals = await self.row(f"""
             SELECT count(*) AS manufacturers,
                    count(*) FILTER (WHERE completeness=100) AS completed,
@@ -817,10 +869,10 @@ class AdminRepository:
                       AND (CAST(:to AS date) IS NULL OR u.created_at < CAST(:to AS date) + 1)
                       AND NOT EXISTS (SELECT 1 FROM memberships m JOIN organizations o ON o.id=m.organization_id
                                       WHERE m.user_id=u.id AND o.organization_type='manufacturer')) AS users_without_profile
-            FROM admin_manufacturer_overview WHERE {scope}
+            FROM admin_analytics_rows WHERE {scope}
         """, p)
         incomplete = await self.rows(f"""
-            SELECT {', '.join(c for c, _, _ in REQUIRED_FIELDS)} FROM admin_manufacturer_overview
+            SELECT {', '.join(c for c, _, _ in REQUIRED_FIELDS)} FROM admin_analytics_rows
             WHERE {scope} AND completeness < 100
         """, p)
         by = {}
@@ -831,21 +883,20 @@ class AdminRepository:
                                  ("reviewStatus", "review_status", "-")):
             by[key] = await self.rows(f"""
                 SELECT coalesce(nullif(btrim({expr}), ''), :empty) AS label, count(*) AS count
-                FROM admin_manufacturer_overview WHERE {scope}
+                FROM admin_analytics_rows WHERE {scope}
                 GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 12
             """, {**p, "empty": empty})
         entry = await self.rows(f"""
             SELECT entry_source AS label, count(*) AS count,
                    count(*) FILTER (WHERE completeness=100) AS completed
-            FROM admin_manufacturer_overview WHERE {scope} GROUP BY 1 ORDER BY 2 DESC
+            FROM admin_analytics_rows WHERE {scope} GROUP BY 1 ORDER BY 2 DESC
         """, p)
         missing = await self.row(f"""
             SELECT {', '.join(f'count(*) FILTER (WHERE NOT {c}) AS {c}' for c, _, _ in REQUIRED_FIELDS)}
-            FROM admin_manufacturer_overview WHERE {scope}
+            FROM admin_analytics_rows WHERE {scope}
         """, p)
         excluded = await self.db.scalar(text(f"""
-            SELECT count(*) FROM admin_manufacturer_overview
-            WHERE NOT is_archived AND record_type IN ('DEMO','TEST') AND {rng}
+            SELECT count(*) FROM admin_analytics_rows WHERE record_type IN ('DEMO','TEST')
         """), p)
         return {"totals": totals, "incomplete": incomplete, "by": by, "entry": entry, "missing": missing,
                 "excluded": excluded}

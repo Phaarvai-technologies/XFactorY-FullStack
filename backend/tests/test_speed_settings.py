@@ -9,7 +9,10 @@ pytestmark = pytest.mark.skipif(not DB, reason="E2E_DATABASE_URL not set")
 
 
 async def test_jit_is_off_on_every_pooled_connection():
-    from app.core.database import SessionFactory
-    for _ in range(3):   # the first use, then the same connections again from the pool
-        async with SessionFactory() as session:
-            assert await session.scalar(text("SHOW jit")) == "off"
+    from app.core.database import SessionFactory, engine
+    try:
+        for _ in range(3):   # the first use, then the same connections again from the pool
+            async with SessionFactory() as session:
+                assert await session.scalar(text("SHOW jit")) == "off"
+    finally:
+        await engine.dispose()   # this test's event loop ends: later tests open fresh connections
