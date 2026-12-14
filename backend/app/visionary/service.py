@@ -415,7 +415,7 @@ class VisionaryService:
             # Not-yet-verified directory listings (imported companies) in the same city, after the
             # verified matches. They carry no machines, so a machine requirement is not compared.
             listings, listings_total = [], 0
-            if location:
+            if location and (testing or self.settings.visionary_show_unverified_listings):
                 rows, listings_total = await self.repo.imported_listings(
                     location, " ".join(q.split())[:100], self.LISTINGS_PAGE, max(0, listings_offset))
                 listings = [self._listing(row) for row in rows]

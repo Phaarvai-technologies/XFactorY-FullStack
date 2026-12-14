@@ -111,9 +111,13 @@ class Settings(BaseSettings):
     # selected too. Archived and
     # suspended companies stay hidden. The real rule (app/core/eligibility.py) is approved + 100%
     # complete + Real.
-    # ON BY DEFAULT FOR NOW (project testing phase). To revert after testing: change True to False
-    # here, or set VISIONARY_SHOW_UNVERIFIED_MANUFACTURERS=false on the server.
-    visionary_show_unverified_manufacturers: bool = True
+    # OFF (testing phase ended 8 Dec 2026): Visionaries see only approved + 100% complete + Real
+    # manufacturers. Set VISIONARY_SHOW_UNVERIFIED_MANUFACTURERS=true on a test server only.
+    visionary_show_unverified_manufacturers: bool = False
+    # "Not yet verified" imported companies (public business records) listed under the verified
+    # matches, view-only. OFF: Visionaries see verified manufacturers only. Turn on with
+    # VISIONARY_SHOW_UNVERIFIED_LISTINGS=true if the team decides to show the directory again.
+    visionary_show_unverified_listings: bool = False
 
     # Admin email + password sign-in (`python -m app.admin_account create ...`).
     # A session ends after ADMIN_SESSION_HOURS, or earlier after ADMIN_IDLE_MINUTES

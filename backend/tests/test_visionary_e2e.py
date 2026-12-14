@@ -380,7 +380,9 @@ async def _imported(client, name, city, record_type="REAL", archived=False):
     return org
 
 
-async def test_not_yet_verified_listings_from_the_import(client):
+async def test_not_yet_verified_listings_from_the_import(client, monkeypatch):
+    from app.core.config import get_settings
+
     t = uuid.uuid4().hex[:6]
     city = f"Listcity {t}"
     verified = await _manufacturer(client, f"lv_{t}", f"Verified Maker {t}", city, "Tamil Nadu",
@@ -401,6 +403,12 @@ async def test_not_yet_verified_listings_from_the_import(client):
         assert r.status_code == 200, r.text
         return r.json()
 
+    # default (VISIONARY_SHOW_UNVERIFIED_LISTINGS off): verified manufacturers only, no listings
+    res = await find()
+    assert [m["id"] for m in res["manufacturers"]] == [verified]
+    assert res["listings"] == [] and res["listingsTotal"] == 0
+
+    monkeypatch.setattr(get_settings(), "visionary_show_unverified_listings", True)
     res = await find()
     # verified match first and separately; listings: same city, REAL, not archived, not the verified one
     assert [m["id"] for m in res["manufacturers"]] == [verified]
@@ -464,7 +472,7 @@ async def test_temporary_testing_mode_shows_unverified_manufacturers_that_match(
     # off (default): the real rule
     res = await find()
     assert [m["id"] for m in res["manufacturers"]] == [approved]
-    assert [m["id"] for m in res["listings"]] == [listing] and res["listings"][0]["selectable"] is False
+    assert res["listings"] == []                      # unverified listings hidden by default
     assert "testingNote" not in res["manufacturers"][0]
 
     # on: the same filters (city + machines), any approval / completeness / Real or Demo
