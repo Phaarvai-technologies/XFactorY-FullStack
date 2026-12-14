@@ -84,7 +84,9 @@ class ClerkManagement:
     async def sign_in_token(self, clerk_user_id: str, expires_in_seconds: int = 600) -> str:
         """A one-time Clerk sign-in token (ticket) for this user. Short-lived on purpose: the
         XfactorY link itself lasts 14 days and asks for a fresh ticket each time it is opened."""
-        async with self._client() as client:
+        # 8 s, under the browser's 15 s limit: a slow Clerk gives a clear "try again" answer
+        # instead of the browser giving up and retrying as if the server were asleep.
+        async with self._client(timeout=8) as client:
             response = await client.post("/sign_in_tokens", json={
                 "user_id": clerk_user_id, "expires_in_seconds": expires_in_seconds})
         if response.status_code >= 400:

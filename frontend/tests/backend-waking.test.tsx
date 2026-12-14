@@ -31,6 +31,7 @@ vi.mock("next/link", () => ({
 
 import { CustomSignInForm } from "@/components/auth/CustomSignInForm";
 import {
+  backendFetch,
   BACKEND_WAKE,
   checkRegistration,
   onBackendWaking,
@@ -52,6 +53,31 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   BACKEND_WAKE.pauseMs = 3000;
+});
+
+describe("a 502 from our own backend is an answer, not a sleeping server (14 Dec 2026)", () => {
+  it("JSON 502 (e.g. Clerk could not make the magic-link sign-in): returned at once, no retry", async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ detail: "Please try again in a minute.", code: "clerk_failed" }),
+      { status: 502, headers: { "content-type": "application/json" } }));
+    const waking: boolean[] = [];
+    const off = onBackendWaking((w) => waking.push(w));
+    const r = await backendFetch(fetchImpl as unknown as typeof fetch, "https://api.test/x", { method: "POST" });
+    off();
+    expect(r.status).toBe(502);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(waking).toEqual([]);
+  });
+
+  it("502 page from the host while the server starts (no JSON): still retried", async () => {
+    const answers = [
+      async () => new Response("<html>Bad gateway</html>", { status: 502, headers: { "content-type": "text/html" } }),
+      async () => ok({ status: "open" }),
+    ];
+    const fetchImpl = vi.fn(() => answers.shift()!());
+    const r = await backendFetch(fetchImpl as unknown as typeof fetch, "https://api.test/x", { method: "POST" });
+    expect(r.status).toBe(200);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("requests wait for a server that is starting up", () => {

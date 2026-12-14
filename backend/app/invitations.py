@@ -45,6 +45,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
+import httpx
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -351,7 +352,10 @@ async def _by_code(db: AsyncSession, code: str, lock: bool = False) -> dict | No
 async def open_link(db: AsyncSession, settings: Settings, clerk: ClerkManagement, code: str) -> dict:
     """Public. {status: 'open', ticket, ...} signs the person in (a fresh one-time Clerk token);
     'accepted' -> they sign in normally; 'expired' / 'cancelled' / 'invalid' -> a message."""
-    row = await _by_code(db, code, lock=True)
+    # No row lock here (14 Dec 2026): the lock was held while waiting for Clerk below, so a
+    # slow Clerk answer made every other open of the same link (a retry, a second tab, a mail
+    # scanner) wait for it too. The updates below are single statements and safe without it.
+    row = await _by_code(db, code)
     if not row:
         return {"status": "invalid"}
     base = {"companyName": row["company_name"], "email": row["email"] or "", "contactName": row["contact_name"] or ""}
@@ -382,7 +386,7 @@ async def open_link(db: AsyncSession, settings: Settings, clerk: ClerkManagement
         return {"status": "claim", **base}
     try:
         ticket = await clerk.sign_in_token(row["clerk_user_id"])
-    except RuntimeError as exc:
+    except (RuntimeError, httpx.HTTPError) as exc:   # incl. a Clerk timeout: a clear answer, not a 500
         log.warning("Sign-in token for invitation %s: %s", row["id"], exc)
         raise InvitationError("We couldn't open your account right now. Please try again in a minute.",
                               502, "clerk_failed") from exc

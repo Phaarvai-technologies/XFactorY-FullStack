@@ -97,6 +97,20 @@ export function wakeBackend(fetchImpl: Fetch = fetch): void {
 
 const STARTING_STATUSES = new Set([502, 503, 504]);
 
+/** A 502 / 503 / 504 that our backend itself sent (JSON with "detail"), e.g. Clerk could not
+ * create a sign-in link: a real answer, shown at once. Only answers WITHOUT that body (Render's own
+ * page while the server starts) mean "not up yet" and are retried. Before (14 Dec 2026) every 502
+ * was retried for 90 s under "Our server is starting up", so a magic link could hang ~2 minutes. */
+async function fromOurServer(response: Response): Promise<boolean> {
+  if (!(response.headers.get("content-type") ?? "").includes("application/json")) return false;
+  try {
+    const body = await response.clone().json();
+    return Boolean(body && typeof body === "object" && "detail" in body);
+  } catch {
+    return false;
+  }
+}
+
 export async function backendFetch(doFetch: Fetch, url: string, init: RequestInit, signal?: AbortSignal): Promise<Response> {
   if (typeof window === "undefined" || signal) return doFetch(url, { ...init, signal: timeoutSignal(signal) });
   const deadline = Date.now() + BACKEND_WAKE.deadlineMs;
@@ -110,7 +124,8 @@ export async function backendFetch(doFetch: Fetch, url: string, init: RequestIni
       } catch (error) {
         failure = error;
       }
-      const notUpYet = response === null || STARTING_STATUSES.has(response.status);
+      const notUpYet =
+        response === null || (STARTING_STATUSES.has(response.status) && !(await fromOurServer(response)));
       if (!notUpYet || Date.now() >= deadline) {
         if (response) return response;
         throw failure;
