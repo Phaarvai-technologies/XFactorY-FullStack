@@ -79,6 +79,8 @@ LIST_COLUMNS = """
 """
 # Open requests awaiting a decision on a company (one review area for all of them): the newest
 # one's type, requester and date, plus how many are open. Joined to admin_manufacturer_overview.
+_FACETS: dict = {}   # AdminRepository._facets cache (per server process)
+
 OPEN_REQUEST_JOIN = """
     LEFT JOIN LATERAL (
       SELECT s.kind AS request_kind, s.updated_at AS request_submitted_at,
@@ -255,7 +257,6 @@ class AdminRepository:
 
     async def manufacturers(self, f: dict, page: int, page_size: int, sort: str) -> dict:
         clause, p = self._list_where(f)
-        total = await self.db.scalar(text(f"SELECT count(*) FROM admin_manufacturer_overview {clause}"), p)
         # All / Real / Demo tabs: counts for every type with the other filters applied (the tab
         # itself, i.e. the record_type filter, is ignored so each tab shows its own number).
         count_clause, count_p = self._list_where({**f, "record_type": None})
@@ -263,16 +264,30 @@ class AdminRepository:
                                       {count_clause} GROUP BY record_type""", count_p)
         record_type_counts = {t: 0 for t in RECORD_TYPES}
         record_type_counts.update({r["record_type"]: r["n"] for r in by_type if r["record_type"] in record_type_counts})
+        # The total comes from the same counts (speed, 14 Dec 2026: one pass over the view less).
+        chosen = [t for t in (f.get("record_type") or []) if t in RECORD_TYPES]
+        total = sum(int(r["n"]) for r in by_type if not chosen or r["record_type"] in chosen)
         rows = await self.rows(f"""
             SELECT {LIST_COLUMNS} FROM admin_manufacturer_overview {clause}
             ORDER BY {SORTS.get(sort, SORTS['updated'])} LIMIT :limit OFFSET :offset
         """, {**p, "limit": page_size, "offset": (page - 1) * page_size})
-        facets = await self.row("""
+        facets = await self._facets()
+        return {"total": total, "rows": rows, "facets": facets, "recordTypeCounts": record_type_counts}
+
+    async def _facets(self) -> dict | None:
+        """Industry / country filter choices. They change rarely, so they are kept for 5 minutes
+        (speed, 14 Dec 2026: they were worked out from all ~22,000 companies on every page)."""
+        import time
+        cached = _FACETS.get("value")
+        if cached is not None and time.monotonic() - _FACETS["at"] < 300:
+            return cached
+        value = await self.row("""
             SELECT array_remove(array_agg(DISTINCT industry ORDER BY industry), NULL) AS industries,
                    array_remove(array_agg(DISTINCT country ORDER BY country), NULL) AS countries
             FROM admin_manufacturer_overview
         """)
-        return {"total": total, "rows": rows, "facets": facets, "recordTypeCounts": record_type_counts}
+        _FACETS.update(value=value, at=time.monotonic())
+        return value
 
     async def overview_row(self, org_id: str) -> dict | None:
         return await self.row(f"""
@@ -465,9 +480,22 @@ class AdminRepository:
                        AND p.status='active' AND p.revoked_at IS NULL) AS is_admin,
                mf.organization_id, mf.company_name, mf.completeness, mf.record_type, mf.entry_source,
                coalesce(mf.review_status, 'NO_PROFILE') AS onboarding_status,
-               -- every manufacturer company the user is an active member of, each with its own
-               -- onboarding source (NULL = unknown) and, separately, its approval status
-               coalesce((SELECT json_agg(json_build_object(
+               -- companies: filled in by _attach_companies (one query for the whole page)
+               NULL::json AS companies,
+               aa.last_login_at AS password_last_login, aa.status AS password_account_status
+        FROM users u LEFT JOIN mf ON mf.user_id=u.id LEFT JOIN admin_accounts aa ON aa.user_id=u.id
+    """
+
+    # Admins (an active admin role, or a staff-only admin account) are listed in the Admins tab,
+    # not among registered users.
+    NOT_ADMIN = """(u.clerk_user_id NOT LIKE 'local-admin:%' AND NOT EXISTS (
+        SELECT 1 FROM platform_role_assignments pa WHERE pa.user_id=u.id
+          AND pa.status='active' AND pa.revoked_at IS NULL))"""
+
+    # Speed (14 Dec 2026): each user's companies used to be a sub-query per user row, so the
+    # admin_manufacturer_overview view was computed once per user on the page (~25 times).
+    # Now one query fetches the companies of the whole page.
+    COMPANIES_SQL = """SELECT lmm.user_id, json_agg(json_build_object(
                            'id', lc.organization_id, 'name', lc.company_name, 'source', lo.onboarding_source,
                            'stagedSource', (SELECT json_build_object('source', ss.source, 'status', ss.status) FROM manufacturer_submissions ss
                                   WHERE ss.target_organization_id = lo.id AND ss.organization_id = ss.target_organization_id
@@ -478,20 +506,22 @@ class AdminRepository:
                            'reviewStatus', lc.review_status, 'recordType', lc.record_type,
                            'membershipRole', lmm.membership_role,
                            'isArchived', lc.is_archived)
-                         ORDER BY lc.is_archived, lc.registered_at)
+                         ORDER BY lc.is_archived, lc.registered_at) AS companies
                          FROM memberships lmm
                          JOIN admin_manufacturer_overview lc ON lc.organization_id = lmm.organization_id
                          JOIN organizations lo ON lo.id = lmm.organization_id
-                         WHERE lmm.user_id = u.id AND lmm.status = 'active'), '[]'::json) AS companies,
-               aa.last_login_at AS password_last_login, aa.status AS password_account_status
-        FROM users u LEFT JOIN mf ON mf.user_id=u.id LEFT JOIN admin_accounts aa ON aa.user_id=u.id
-    """
+                         WHERE lmm.user_id = ANY(CAST(:ids AS uuid[])) AND lmm.status = 'active'
+                         GROUP BY lmm.user_id"""
 
-    # Admins (an active admin role, or a staff-only admin account) are listed in the Admins tab,
-    # not among registered users.
-    NOT_ADMIN = """(u.clerk_user_id NOT LIKE 'local-admin:%' AND NOT EXISTS (
-        SELECT 1 FROM platform_role_assignments pa WHERE pa.user_id=u.id
-          AND pa.status='active' AND pa.revoked_at IS NULL))"""
+    async def _attach_companies(self, rows: list[dict]) -> list[dict]:
+        ids = [str(r["id"]) for r in rows]
+        if not ids:
+            return rows
+        found = {str(r["user_id"]): r["companies"]
+                 for r in await self.rows(self.COMPANIES_SQL, {"ids": ids})}
+        for r in rows:
+            r["companies"] = found.get(str(r["id"])) or []
+        return rows
 
     async def users(self, f: dict, page: int, page_size: int) -> dict:
         where, p = [self.NOT_ADMIN], {}
@@ -527,10 +557,12 @@ class AdminRepository:
         clause = "WHERE " + " AND ".join(where)
         rows = await self.rows(f"{self.USER_SELECT} {clause} ORDER BY u.created_at DESC LIMIT :limit OFFSET :offset",
                                {**p, "limit": page_size, "offset": (page - 1) * page_size})
+        rows = await self._attach_companies(rows)
         return {"total": counts[data], "rows": rows, "data_counts": counts}
 
     async def user(self, user_id: str) -> dict | None:
-        return await self.row(f"{self.USER_SELECT} WHERE u.id=CAST(:u AS uuid)", {"u": user_id})
+        row = await self.row(f"{self.USER_SELECT} WHERE u.id=CAST(:u AS uuid)", {"u": user_id})
+        return (await self._attach_companies([row]))[0] if row else None
 
     async def user_manufacturers(self, user_id: str) -> list[dict]:
         return await self.rows("""

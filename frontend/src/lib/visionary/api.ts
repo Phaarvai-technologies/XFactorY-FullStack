@@ -95,6 +95,19 @@ export type AiSendBody = {
   new_project?: boolean;
 };
 
+const ME_SHARE_MS = 5_000;
+const meLoad: { inflight: Promise<VisionaryData> | null; data: VisionaryData | null; at: number } = {
+  inflight: null,
+  data: null,
+  at: 0,
+};
+/** Test helper: forget the shared GET /visionary/me (each test starts fresh). */
+export function resetVisionaryLoadCache() {
+  meLoad.inflight = null;
+  meLoad.data = null;
+  meLoad.at = 0;
+}
+
 export function errorMessage(error: unknown, fallback: string): string {
   // 4xx answers carry a readable "detail"; validation lists (422) and server errors do not.
   if (error instanceof ApiError && error.status > 0 && error.status < 500) {
@@ -116,6 +129,8 @@ export function useVisionaryApi() {
     async <T,>(path: string, init?: RequestInit): Promise<T> => {
       const token = await getToken();
       if (!token) throw new ApiError(401, "Your session has expired. Please sign in again.");
+      // Anything that changes data (POST / PUT / DELETE): the next load() asks the server again.
+      if (init?.method && init.method !== "GET") meLoad.data = null;
       return api<T>(`/visionary${path}`, token, init);
     },
     [getToken],
@@ -125,16 +140,30 @@ export function useVisionaryApi() {
     const put = (path: string, body: unknown) =>
       call<VisionaryData>(path, { method: "PUT", body: JSON.stringify(body) }).then((data) => {
         setVisionaryData(data);
+        meLoad.data = null; // a save changes the data: the next load asks the server again
         return data;
       });
 
     return {
-      /** Flow load: profile, idea, stage, requirements and requests. */
-      load: () =>
-        call<VisionaryData>("/me").then((data) => {
-          setVisionaryData(data);
-          return data;
-        }),
+      /** Flow load: profile, idea, stage, requirements and requests. A load already running, or
+       * one that finished in the last few seconds, is shared (speed, 14 Dec 2026: "My Projects"
+       * loaded GET /visionary/me again right after the flow had loaded it). `fresh` always asks. */
+      load: (fresh = false) => {
+        if (!fresh && meLoad.inflight) return meLoad.inflight;
+        if (!fresh && meLoad.data && Date.now() - meLoad.at < ME_SHARE_MS) return Promise.resolve(meLoad.data);
+        const pending = call<VisionaryData>("/me")
+          .then((data) => {
+            setVisionaryData(data);
+            meLoad.data = data;
+            meLoad.at = Date.now();
+            return data;
+          })
+          .finally(() => {
+            if (meLoad.inflight === pending) meLoad.inflight = null;
+          });
+        meLoad.inflight = pending;
+        return pending;
+      },
       saveProfile: (profile: VisionaryProfile) => put("/profile", profile),
       saveIdea: (idea: VisionaryIdea, complete: boolean, createNew = false) =>
         put("/project/idea", { ...idea, complete, create_new: createNew }),

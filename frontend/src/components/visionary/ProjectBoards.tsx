@@ -241,7 +241,7 @@ export function ProjectList({
                 setLoading(true);
                 setError(null);
                 visionaryApi
-                  .load()
+                  .load(true)
                   .then((data) => {
                     const list = data.projects ?? [];
                     setProjects(list.length ? list : projectCards());

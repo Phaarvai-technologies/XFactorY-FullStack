@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     # Set DB_POOL_PRE_PING=true to bring the check back (e.g. if "connection closed" errors appear).
     db_pool_pre_ping: bool = False
     db_pool_recycle_seconds: int = 300
+    # PostgreSQL JIT for this app's queries. Off: the admin views paid ~1.9 s of JIT compiling per
+    # query (see app/core/database.py). DB_JIT=true turns it back on.
+    db_jit: bool = False
     # Browser origins allowed to call the API: scheme + host (+ port), no path, no trailing "/".
     # Either a JSON list (["https://www.phaarvai.com","https://phaarvai.com"]) or a
     # comma-separated list (https://www.phaarvai.com,https://phaarvai.com). See _origins below.

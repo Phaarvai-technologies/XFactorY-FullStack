@@ -2,6 +2,8 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach } from "vitest";
 import { BACKEND_WAKE } from "@/lib/auth/registration";
+import { resetNotificationsCache } from "@/lib/manufacturer/notifications";
+import { resetVisionaryLoadCache } from "@/lib/visionary/api";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 // jsdom has no scrolling; the dashboard calls window.scrollTo when it changes panels.
@@ -18,4 +20,7 @@ noWaking();
 afterEach(() => {
   cleanup();
   noWaking();
+  // Pages share some loads for a few seconds (speed); each test starts without them.
+  resetVisionaryLoadCache();
+  resetNotificationsCache();
 });
