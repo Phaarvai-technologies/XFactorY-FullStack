@@ -53,6 +53,15 @@ def test_listing_page_size_is_fixed():
 from test_e2e_local import DB, client  # noqa: E402,F401  (shared fixture)
 from test_visionary_e2e import IDEA, NEEDS, _imported, _manufacturer, auth  # noqa: E402
 
+
+@pytest.fixture(autouse=True)
+def _show_unverified_listings(monkeypatch):
+    """Listings are hidden by default since the visibility rule (VISIONARY_SHOW_UNVERIFIED_LISTINGS);
+    these tests check the listings themselves, so they turn them on."""
+    from app.core.config import get_settings
+    monkeypatch.setattr(get_settings(), "visionary_show_unverified_listings", True)
+
+
 needs_db = pytest.mark.skipif(not DB, reason="E2E_DATABASE_URL not set")
 
 

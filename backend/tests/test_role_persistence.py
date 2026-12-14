@@ -31,7 +31,7 @@ def sign_in_again(c, sub=None):
 
 async def test_manufacturer_and_visionary_survive_logout_login_with_their_data(client):
     # New account: no roles yet -> onboarding.
-    assert (await client.get("/identity/me")).json() == {"roles": [], "manufacturerAccountExists": False}
+    assert _without_user((await client.get("/identity/me")).json()) == {"roles": [], "manufacturerAccountExists": False}
 
     # Roles page: select Manufacturer + Visionary, Continue (persisted before the response).
     r = await client.put("/identity/me/roles", json={"roles": ["visionary", "manufacturer"]})
@@ -52,7 +52,7 @@ async def test_manufacturer_and_visionary_survive_logout_login_with_their_data(c
     # Sign out, sign in again.
     sign_in_again(client)
     me = (await client.get("/identity/me")).json()
-    assert me == {"roles": ["manufacturer", "visionary"], "manufacturerAccountExists": True}
+    assert _without_user(me) == {"roles": ["manufacturer", "visionary"], "manufacturerAccountExists": True}
     assert await active_roles(client) == ["demand_requester", "manufacturer"]
 
     # Manufacturer Dashboard still has the saved details.
@@ -67,12 +67,12 @@ async def test_manufacturer_and_visionary_survive_logout_login_with_their_data(c
 
     # Re-saving roles from the roles page (restored selection) keeps both, no duplicates.
     r = await client.put("/identity/me/roles", json={"roles": ["manufacturer", "visionary"]})
-    assert r.json() == {"roles": ["manufacturer", "visionary"], "manufacturerAccountExists": True}
+    assert _without_user(r.json()) == {"roles": ["manufacturer", "visionary"], "manufacturerAccountExists": True}
     assert await active_roles(client) == ["demand_requester", "manufacturer"]
 
     # Updating the Visionary profile after sign-in still keeps Manufacturer (no duplicate rows).
     assert (await client.put("/visionary/profile", json={**VISIONARY, "org": "Brew Co Ltd"})).status_code == 200
-    assert (await client.get("/identity/me")).json() == {"roles": ["manufacturer", "visionary"],
+    assert _without_user((await client.get("/identity/me")).json()) == {"roles": ["manufacturer", "visionary"],
                                                          "manufacturerAccountExists": True}
     assert await active_roles(client) == ["demand_requester", "manufacturer"]
     sign_in_again(client)
@@ -96,7 +96,7 @@ async def test_manufacturer_only_account(client):
     assert (await client.post("/manufacturer/account", json=ACCOUNT)).status_code == 201
 
     sign_in_again(client, sub)
-    assert (await client.get("/identity/me")).json() == {"roles": ["manufacturer"], "manufacturerAccountExists": True}
+    assert _without_user((await client.get("/identity/me")).json()) == {"roles": ["manufacturer"], "manufacturerAccountExists": True}
     assert await active_roles(client, sub) == ["manufacturer"]
 
 
@@ -108,7 +108,7 @@ async def test_visionary_only_account_needs_no_manufacturer_account(client):
     assert (await client.put("/visionary/project/idea", json={**IDEA, "complete": True})).status_code == 200
 
     sign_in_again(client, sub)
-    assert (await client.get("/identity/me")).json() == {"roles": ["visionary"], "manufacturerAccountExists": False}
+    assert _without_user((await client.get("/identity/me")).json()) == {"roles": ["visionary"], "manufacturerAccountExists": False}
     assert await active_roles(client, sub) == ["demand_requester"]
     vis = (await client.get("/visionary/me")).json()
     assert [p["project"] for p in vis["projects"]] == ["Customized Coffee Cups"]
@@ -130,3 +130,8 @@ async def test_roles_are_per_user(client):
     await client.put("/identity/me/roles", json={"roles": ["vendor"]})
     sign_in_again(client)
     assert (await client.get("/identity/me")).json()["roles"] == ["manufacturer", "visionary"]
+
+
+def _without_user(me: dict) -> dict:
+    """/identity/me also returns the signed-in "user"; these tests check roles + account only."""
+    return {k: v for k, v in me.items() if k != "user"}
