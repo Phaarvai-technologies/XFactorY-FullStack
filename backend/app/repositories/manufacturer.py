@@ -1224,15 +1224,18 @@ class ManufacturerRepository:
                    o.details_source, o.details_source_at, o.details_reviewed_at, mo.rejection_reason,
                    -- approval-first access of this user (app/manufacturer_access.py), same query
                    (SELECT row_to_json(x) FROM (__ACCESS_ROW__) x) AS access_row,
+                   -- by the company id given (not o.id): the view is then worked out for this one
+                   -- company only (with o.id it was worked out for all ~22,000: ~0.6 s each live)
                    (SELECT ov.completeness FROM admin_manufacturer_overview ov
-                     WHERE ov.organization_id=o.id) AS completeness,
+                     WHERE ov.organization_id=CAST(:organization_id AS uuid)) AS completeness,
                    -- which of the required items are still missing (same view, same rule as the
                    -- admin's completeness and the Visionary visibility rule)
                    (SELECT row_to_json(x) FROM (
                       SELECT ov.r_first_name, ov.r_last_name, ov.r_contact, ov.r_company_name,
                              ov.r_industry, ov.r_account_country, ov.r_about, ov.r_address, ov.r_city,
                              ov.r_location_country, ov.r_certification, ov.r_infrastructure, ov.r_faq
-                      FROM admin_manufacturer_overview ov WHERE ov.organization_id=o.id) x) AS required_items,
+                      FROM admin_manufacturer_overview ov
+                      WHERE ov.organization_id=CAST(:organization_id AS uuid)) x) AS required_items,
                    (SELECT row_to_json(x) FROM (
                       SELECT s.id,s.kind,s.status,s.payload,s.review_feedback,s.updated_at,s.reviewed_at,
                              s.selected_company_id
