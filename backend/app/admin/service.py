@@ -192,10 +192,11 @@ class AdminService:
         if filters.get("assigned") == "me":
             filters = {**filters, "assigned_to": str(admin.user_id), "assigned": None}
         rows = [list_row(r) for r in await self._run(self.repo.review_queue(filters))]
-        names = await self._admin_names()
+        admins = await self.admins()   # read once (was twice: names and the admin list)
+        names = {a["id"]: a["name"] for a in admins}
         for r in rows:
             r["assignedAdminName"] = names.get(r["assignedAdminId"] or "")
-        return {"rows": rows, "admins": await self.admins()}
+        return {"rows": rows, "admins": admins}
 
     # ------------------------------------------------------------------ XY-ADMIN-05
     async def _applied_elsewhere(self, org_id: str) -> str | None:

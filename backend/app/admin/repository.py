@@ -332,20 +332,29 @@ class AdminRepository:
         """, {"o": org_id})
 
     async def review_queue(self, f: dict) -> list[dict]:
+        """Speed (15 Dec 2026): one statement in two steps. First only the ids of the (up to) 500
+        companies, in queue order, are picked from the large view; then the full list columns and
+        the open request are worked out for those companies only (was: for all ~22,000 before the
+        sort and the limit). Same rows, same order."""
         where, p = self._filters({**f, "archived": "active"})
         statuses = [s for s in (f.get("review_status") or []) if s in REVIEW_STATUSES]
         if not statuses:
             where.append("review_status <> 'REVIEWED'")
         clause = "WHERE " + " AND ".join(where)
         return await self.rows(f"""
+            WITH pick AS MATERIALIZED (
+              SELECT ARRAY(
+                SELECT organization_id FROM admin_manufacturer_overview {clause}
+                ORDER BY (record_type = 'REAL'),   -- "all": the few demo rows first, never cut off by the limit
+                         array_position(ARRAY['SUBMITTED','NEEDS_CORRECTION','IN_PROGRESS','NOT_STARTED','REVIEWED'],
+                                        review_status),
+                         coalesce(last_updated, registered_at) DESC
+                LIMIT 500) AS ids)
             SELECT {LIST_COLUMNS}, req.request_kind, req.request_submitted_at, req.requested_by,
                    coalesce(req.open_requests, 0) AS open_requests
-            FROM admin_manufacturer_overview {OPEN_REQUEST_JOIN} {clause}
-            ORDER BY (record_type = 'REAL'),   -- "all": the few demo rows first, never cut off by the limit
-                     array_position(ARRAY['SUBMITTED','NEEDS_CORRECTION','IN_PROGRESS','NOT_STARTED','REVIEWED'],
-                                    review_status),
-                     coalesce(last_updated, registered_at) DESC
-            LIMIT 500
+            FROM admin_manufacturer_overview {OPEN_REQUEST_JOIN}
+            WHERE organization_id = ANY(CAST((SELECT ids FROM pick) AS uuid[]))
+            ORDER BY array_position((SELECT ids FROM pick), organization_id)
         """, p)
 
     # ------------------------------------------------------------------ manufacturer detail (XY-ADMIN-05)
@@ -867,65 +876,55 @@ class AdminRepository:
 
     # ------------------------------------------------------------------ analytics (XY-ADMIN-09)
     async def analytics(self, date_from: date | None, date_to: date | None, include_test: bool) -> dict:
+        """Speed (15 Dec 2026): ONE statement (was 13: a temporary table plus 12 summaries, each a
+        round trip to the database, ~95 ms each live). The large view is worked out once (CTE `a`),
+        every summary reads it, and the result comes back as one JSON object. Same numbers."""
         p = {"from": date_from, "to": date_to}
         rng = ("(CAST(:from AS date) IS NULL OR registered_at >= CAST(:from AS date)) AND "
                "(CAST(:to AS date) IS NULL OR registered_at < CAST(:to AS date) + 1)")
-        # Speed (14 Dec 2026): the large view is worked out ONCE into a temporary table that lives
-        # only for this request (dropped when the transaction ends); the summaries below read that
-        # table instead of working out the view ten times (~4 s live).
+        req = [c for c, _, _ in REQUIRED_FIELDS]
         cols = ", ".join(["registered_at", "record_type", "completeness", "industry", "country", "major_process",
-                          "referral_source", "review_status", "entry_source"]
-                         + [c for c, _, _ in REQUIRED_FIELDS])
-        await self.db.execute(text("DROP TABLE IF EXISTS pg_temp.admin_analytics_rows"))
-        await self.db.execute(text(f"""
-            CREATE TEMP TABLE admin_analytics_rows ON COMMIT DROP AS
-            SELECT {cols} FROM admin_manufacturer_overview WHERE NOT is_archived AND {rng}
-        """), p)
-        types = "" if include_test else "AND record_type='REAL'"
-        scope = f"true {types}"
-        totals = await self.row(f"""
-            SELECT count(*) AS manufacturers,
-                   count(*) FILTER (WHERE completeness=100) AS completed,
-                   count(*) FILTER (WHERE completeness<100) AS incomplete,
-                   (SELECT count(*) FROM users u WHERE u.status<>'deactivated' AND {self.NOT_ADMIN}
+                          "referral_source", "review_status", "entry_source"] + req)
+        types = "" if include_test else "WHERE record_type='REAL'"
+        flags = ", ".join(req)
+        users = f"""FROM users u WHERE u.status<>'deactivated' AND {self.NOT_ADMIN}
                       AND (CAST(:from AS date) IS NULL OR u.created_at >= CAST(:from AS date))
-                      AND (CAST(:to AS date) IS NULL OR u.created_at < CAST(:to AS date) + 1)) AS users,
-                   (SELECT count(*) FROM users u WHERE u.status<>'deactivated' AND {self.NOT_ADMIN}
-                      AND (CAST(:from AS date) IS NULL OR u.created_at >= CAST(:from AS date))
-                      AND (CAST(:to AS date) IS NULL OR u.created_at < CAST(:to AS date) + 1)
+                      AND (CAST(:to AS date) IS NULL OR u.created_at < CAST(:to AS date) + 1)"""
+        by_sql = []
+        for i, (key, expr, empty) in enumerate((("industry", "industry", "Not specified"),
+                                                ("location", "country", "Not specified"),
+                                                ("process", "major_process", "No listings yet"),
+                                                ("referral", "referral_source", "Not recorded"),
+                                                ("reviewStatus", "review_status", "-"))):
+            p[f"empty{i}"] = empty
+            by_sql.append(f"""'{key}', (SELECT coalesce(json_agg(x ORDER BY x.count DESC, x.label), '[]'::json) FROM (
+                    SELECT coalesce(nullif(btrim({expr}), ''), CAST(:empty{i} AS text)) AS label, count(*) AS count
+                    FROM s GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 12) x)""")
+        missing = ", ".join(f"'{c}', count(*) FILTER (WHERE NOT {c})" for c in req)
+        data = await self.row(f"""
+            WITH a AS MATERIALIZED (
+              SELECT {cols} FROM admin_manufacturer_overview WHERE NOT is_archived AND {rng}),
+            s AS MATERIALIZED (SELECT * FROM a {types})
+            SELECT json_build_object(
+              'totals', (SELECT json_build_object(
+                  'manufacturers', count(*),
+                  'completed', count(*) FILTER (WHERE completeness=100),
+                  'incomplete', count(*) FILTER (WHERE completeness<100),
+                  'users', (SELECT count(*) {users}),
+                  'users_without_profile', (SELECT count(*) {users}
                       AND NOT EXISTS (SELECT 1 FROM memberships m JOIN organizations o ON o.id=m.organization_id
-                                      WHERE m.user_id=u.id AND o.organization_type='manufacturer')) AS users_without_profile
-            FROM admin_analytics_rows WHERE {scope}
+                                      WHERE m.user_id=u.id AND o.organization_type='manufacturer'))) FROM s),
+              -- one row per combination of done / missing items, with how many companies have it
+              'incomplete', (SELECT coalesce(json_agg(x), '[]'::json) FROM (
+                  SELECT {flags}, count(*) AS n FROM s WHERE completeness < 100 GROUP BY {flags}) x),
+              'by', json_build_object({", ".join(by_sql)}),
+              'entry', (SELECT coalesce(json_agg(x ORDER BY x.count DESC, x.label), '[]'::json) FROM (
+                  SELECT entry_source AS label, count(*) AS count,
+                         count(*) FILTER (WHERE completeness=100) AS completed
+                  FROM s GROUP BY 1) x),
+              'missing', (SELECT json_build_object({missing}) FROM s),
+              'excluded', (SELECT count(*) FROM a WHERE record_type IN ('DEMO','TEST'))
+            ) AS data
         """, p)
-        # One row per combination of done / missing items, with how many companies have it (was one
-        # row per company: ~22,000 rows sent from the database and counted in Python).
-        flags = ', '.join(c for c, _, _ in REQUIRED_FIELDS)
-        incomplete = await self.rows(f"""
-            SELECT {flags}, count(*) AS n FROM admin_analytics_rows
-            WHERE {scope} AND completeness < 100 GROUP BY {flags}
-        """, p)
-        by = {}
-        for key, expr, empty in (("industry", "industry", "Not specified"),
-                                 ("location", "country", "Not specified"),
-                                 ("process", "major_process", "No listings yet"),
-                                 ("referral", "referral_source", "Not recorded"),
-                                 ("reviewStatus", "review_status", "-")):
-            by[key] = await self.rows(f"""
-                SELECT coalesce(nullif(btrim({expr}), ''), :empty) AS label, count(*) AS count
-                FROM admin_analytics_rows WHERE {scope}
-                GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 12
-            """, {**p, "empty": empty})
-        entry = await self.rows(f"""
-            SELECT entry_source AS label, count(*) AS count,
-                   count(*) FILTER (WHERE completeness=100) AS completed
-            FROM admin_analytics_rows WHERE {scope} GROUP BY 1 ORDER BY 2 DESC
-        """, p)
-        missing = await self.row(f"""
-            SELECT {', '.join(f'count(*) FILTER (WHERE NOT {c}) AS {c}' for c, _, _ in REQUIRED_FIELDS)}
-            FROM admin_analytics_rows WHERE {scope}
-        """, p)
-        excluded = await self.db.scalar(text(f"""
-            SELECT count(*) FROM admin_analytics_rows WHERE record_type IN ('DEMO','TEST')
-        """), p)
-        return {"totals": totals, "incomplete": incomplete, "by": by, "entry": entry, "missing": missing,
-                "excluded": excluded}
+        out = data["data"]
+        return out if isinstance(out, dict) else json.loads(out)
