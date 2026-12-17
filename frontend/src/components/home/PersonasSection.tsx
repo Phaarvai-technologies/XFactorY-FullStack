@@ -65,7 +65,7 @@ export function PersonasSection() {
     <section className="personas" id="explore">
       <div className="wrap">
         <div className="section-head">
-          <h2>One ecosystem. Eight ways to participate.</h2>
+          <h2>Start as a manufacturer or buyer. Grow with the ecosystem.</h2>
           <p className="desc">
             Choose the role that best describes how you use XfactorY. You can work across
             multiple roles with

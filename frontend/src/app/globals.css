@@ -1899,3 +1899,7 @@ h1.headline {
   box-shadow: none;
   box-sizing: border-box;
 }
+.hero-panel{background:#fff;border:1px solid #e5e0d8;border-radius:20px;padding:24px;box-shadow:0 24px 60px rgba(20,30,40,.12)}
+.hero-panel-head{display:flex;justify-content:space-between;gap:16px;margin-bottom:18px;color:#0f766e}
+.hero-panel-row{display:flex;justify-content:space-between;padding:14px 0;border-top:1px solid #eee7dc}
+.hero-panel p{color:#5b6572;margin-top:16px}

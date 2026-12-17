@@ -22,7 +22,7 @@ export function ScopeSection() {
     <section className="scope" id="scope">
       <div className="wrap">
         <div className="section-head">
-          <h2>What XfactorY is — and isn&apos;t</h2>
+          <h2>Built on trust and transparency</h2>
         </div>
         <p className="scope-lead">
           XfactorY is a discovery and engagement platform for the manufacturing

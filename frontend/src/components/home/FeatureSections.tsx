@@ -8,10 +8,10 @@ import { TrustStrip } from "@/components/home/TrustStrip";
 export function FeatureSections() {
   return (
     <>
-      <TrustStrip />
+      <ProcessSection />
       <PersonasSection />
       <HowItWorksBand />
-      <ProcessSection />
+      <TrustStrip />
       <ScopeSection />
     </>
   );

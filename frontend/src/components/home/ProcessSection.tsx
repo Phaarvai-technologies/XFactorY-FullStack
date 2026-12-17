@@ -31,7 +31,7 @@ export function ProcessSection() {
     <section className="process" id="how-it-works">
       <div className="wrap">
         <div className="section-head">
-          <h2>From idea to opportunity</h2>
+          <h2>How XFactory works</h2>
           <p className="desc">
             XfactorY helps participants discover the right capabilities, connect with
             relevant participants, and move conversations forward.

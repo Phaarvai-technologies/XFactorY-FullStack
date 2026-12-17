@@ -9,11 +9,11 @@ export function Hero() {
           <div className="eyebrow-row">
             <span className="rule" /> Manufacturing ecosystem
           </div>
-          <h1 className="headline">Why own it, when you can make it.</h1>
+          <h1 className="headline">Undiscovered capability, made discoverable.</h1>
           <p className="sub">
-            XfactorY connects designers, manufacturers, suppliers and every partner in
-            between — so production capacity finds demand, and good ideas find a
-            factory floor.
+            Factories can make far more than their current orders show. XFactory maps
+            verified machine capability, so buyers find the right shop and small
+            manufacturers win work beyond their gate.
           </p>
           <div className="cta-row">
             {/* Only for signed-out visitors: any signed-in user is already registered,
@@ -28,7 +28,13 @@ export function Hero() {
             </a>
           </div>
         </div>
-        <div />
+        <div className="hero-panel" aria-label="Verified capability example">
+          <div className="hero-panel-head"><span>Verified capability</span><strong>Checked on the ground</strong></div>
+          <div className="hero-panel-row"><span>CNC machining</span><b>Matched</b></div>
+          <div className="hero-panel-row"><span>Sheet metal</span><b>Available</b></div>
+          <div className="hero-panel-row"><span>Drone components</span><b>New sector</b></div>
+          <p>Nothing self-declared. Capability recorded, verified and shared with consent.</p>
+        </div>
       </div>
     </section>
   );
